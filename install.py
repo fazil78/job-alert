@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""
+Set up Job Alert on this computer (macOS or Linux). Run it from the folder you cloned:
+
+    python3 install.py              install, or update to the version in this folder
+    python3 install.py --check      only say whether this computer has what it needs
+    python3 install.py --uninstall  remove it (your data stays; add --delete-data to delete it too)
+
+Uses only Python's standard library. Everything goes in one folder in your account; no
+administrator password is needed. Running it again updates the app and keeps all data.
+"""
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def problems():
+    out = []
+    if not sys.platform.startswith(("darwin", "linux")):
+        out.append("Job Alert runs on macOS and Linux.")
+    if sys.version_info < (3, 10):
+        out.append(f"It needs Python 3.10 or newer; this is {sys.version.split()[0]}. Get it from https://www.python.org/downloads/")
+    git = shutil.which("git")
+    if not git or subprocess.run([git, "--version"], capture_output=True).returncode:
+        out.append("It needs Git. On a Mac, run:  xcode-select --install")
+    return out
+
+
+def step(message):
+    print(f"- {message}", flush=True)
+
+
+def install(base):
+    venv = base / "venv"
+    base.mkdir(parents=True, exist_ok=True)
+    step(f"Setting up in {base}")
+    if not (venv / "bin" / "python").exists():
+        subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
+    python = str(venv / "bin" / "python")
+    step("Installing the app (about a minute)")
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:         # build from a copy: leaves the clone clean
+        shutil.copytree(HERE / "jobalert", Path(tmp) / "jobalert", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(HERE / "pyproject.toml", tmp)
+        subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade",
+                        "--force-reinstall", "--no-deps", tmp], check=True)
+        subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", f"{tmp}[keychain]"], check=True)
+    step("Preparing it to start quickly")
+    subprocess.run([python, "-m", "compileall", "-q", str(venv / "lib")], capture_output=True)
+    subprocess.run([python, "-c", "import jobalert.app.local, jobalert.web.server"], check=True, cwd=str(base))
+    return python
+
+
+def main():
+    p = argparse.ArgumentParser(description="Set up Job Alert on this computer.")
+    p.add_argument("--check", action="store_true")
+    p.add_argument("--uninstall", action="store_true")
+    p.add_argument("--delete-data", action="store_true")
+    p.add_argument("--update", action="store_true", help=argparse.SUPPRESS)        # run by the app's Update button
+    p.add_argument("--base", help=argparse.SUPPRESS)
+    p.add_argument("--no-register", action="store_true", help=argparse.SUPPRESS)   # for testing
+    args = p.parse_args()
+    missing = problems()
+    if missing:
+        sys.exit("Job Alert can't be set up yet:\n" + "\n".join(f"- {m}" for m in missing))
+    if args.check:
+        print("This computer has what Job Alert needs.")
+        return
+    default = Path.home() / ("Library/Application Support/JobAlert" if sys.platform == "darwin" else ".local/share/job-alert")
+    base = Path(args.base) if args.base else default
+    if args.uninstall:
+        python = base / "venv" / "bin" / "python"
+        if not python.exists():
+            sys.exit("Job Alert isn't installed here.")
+        sys.exit(subprocess.run([str(python), "-m", "jobalert", "uninstall", "--base", str(base)]
+                                + (["--delete-data"] if args.delete_data else [])).returncode)
+    first_time = not (base / "install.json").exists()
+    python = install(base)
+    if args.no_register:
+        step("Installed (not registered)")
+        return
+    step("Adding the schedule and the Job Alert shortcut")
+    subprocess.run([python, "-m", "jobalert", "register", "--base", str(base)]
+                   + (["--template", str(HERE / "template")] if args.update else []), check=True, cwd=str(base))
+    if args.update:
+        return
+    if not first_time:
+        step("Updated. Your browser wasn't opened; open Job Alert as usual")
+        return
+    step("Done. Open Job Alert from your Applications folder" if sys.platform == "darwin" else "Done. Open Job Alert from your app menu")
+    subprocess.run([python, "-m", "jobalert", "open", "--base", str(base)])
+
+
+if __name__ == "__main__":
+    main()

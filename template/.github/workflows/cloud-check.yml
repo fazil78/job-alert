@@ -1,0 +1,44 @@
+# The daily cloud check (NQ1.3): checks for jobs while your computer is off or asleep.
+# GitHub starts scheduled workflows late, or skips them, so this one gets a chance every hour
+# overnight. The first chance from 4 am your time does the day's check; the others stop at
+# once. It also skips when your computer ran within the last 12 hours or Job Alert is paused,
+# and it emails new matches itself (pushes made by a workflow don't start other workflows).
+# Workday usually refuses GitHub's servers (a Cloudflare bot check): those companies are
+# recorded as skipped, never as broken, and your computer checks them.
+# Pushing back uses the credentials actions/checkout sets up (the workflow's own token).
+name: Cloud check
+on:
+  schedule:
+    - cron: "17 2-13 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: data
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Job Alert
+        run: pip install --quiet "${{ vars.JOBALERT_APP || 'git+https://github.com/fazil78/job-alert@main' }}"
+      - name: Check for jobs
+        id: run
+        run: |
+          echo "before=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          python -u -m jobalert run --data . --where cloud ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+          echo "after=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Email new matches
+        # every alert, not only this run's: also sends any whose email job GitHub failed to start
+        # (seen Dec 3). One issue per alert, so nothing is sent twice.
+        run: python .github/scripts/notify.py --all
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

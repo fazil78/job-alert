@@ -1,0 +1,25 @@
+# Email on push (FR8): each new alert file pushed by your computer becomes one issue that
+# @mentions you, which GitHub emails to you. Pushes that only change statuses or notes add
+# no alert file, so they send nothing.
+name: Email new job matches
+on:
+  push:
+    branches: [main]
+    paths: ["alerts/**"]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: notify
+  cancel-in-progress: false
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python .github/scripts/notify.py "${{ github.event.before }}" "${{ github.sha }}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

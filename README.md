@@ -1,0 +1,21 @@
+# Job Alert
+
+Finds new design jobs at companies that have sponsored H-1B visas, ranks them for you, and can email you about them. It runs on your own computer (macOS or Linux).
+
+## Set up
+
+You need Python 3.10 or newer and Git.
+
+```bash
+git clone https://github.com/fazil78/job-alert.git
+```
+
+```bash
+cd job-alert && python3 install.py
+```
+
+No administrator password is needed. Afterwards, open **Job Alert** from your Applications folder (Mac) or app menu (Linux).
+
+- **Update:** press **Update now** when Job Alert offers a new version. Your jobs and settings are kept.
+- **Remove:** `python3 install.py --uninstall`. Your data stays unless you add `--delete-data`.
+- **How jobs are ranked:** [how scoring works](docs/how-scoring-works.md).

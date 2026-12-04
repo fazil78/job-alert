@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobalert"
+version = "0.1.1"
+description = "Job Alert: new design jobs at H-1B sponsoring companies, ranked for you"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31"]
+
+[project.optional-dependencies]
+keychain = ["keyring>=24"]
+
+[project.scripts]
+jobalert = "jobalert.app.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["jobalert*"]
+
+[tool.setuptools.package-data]
+"jobalert.adapters.catalog" = ["shared_list.csv"]
