@@ -10,6 +10,7 @@ import time
 
 from .. import limits
 from ..registry import reader
+from ..us_search import us_only
 from ... import http
 from ....domain import Job
 from ....domain.timeutil import date_from_timestamp
@@ -60,9 +61,13 @@ def search_apply_v2(host, domain, query, company, location=None):
 
 @reader("eightfold")
 def read(cfg, query, company=""):
-    host, domain = cfg["host"], cfg["domain"]
+    return us_only(("eightfold", cfg["host"]), query, lambda q: "United States",
+                   lambda place: _search(cfg["host"], cfg["domain"], query, company, place))
+
+
+def _search(host, domain, query, company, place):
     try:
-        jobs = search_pcsx(host, domain, query, company)
+        jobs = search_pcsx(host, domain, query, company, place)
     except (http.RequestError, ValueError):
         jobs = None
-    return jobs if jobs is not None else search_apply_v2(host, domain, query, company)
+    return jobs if jobs is not None else search_apply_v2(host, domain, query, company, place)

@@ -20,6 +20,9 @@ class JobSource(Protocol):
     def description(self, company: CompanySource, job: Job) -> str:
         """Full description text for one job."""
 
+    def locations(self, company: CompanySource, job: Job) -> list[str]:
+        """Where one job is, read from the job's own page; [] if it doesn't say."""
+
 
 class CompanyCatalog(Protocol):
     def companies(self) -> list[CompanySource]:

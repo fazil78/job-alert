@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from ..core import filtering, health, lifecycle, scoring
 from ..core.health import FAILED, OK, SKIPPED, CompanyHealth
 from ..domain.configs import to_dict
+from ..domain import Job
 from ..domain.errors import RateLimited
 from ..domain.keys import job_key
 from ..domain.timeutil import now_iso
@@ -62,6 +63,7 @@ class _Fetched:
     outcome: str
     error: str = ""
     reconciliation: object = None
+    places: dict = field(default_factory=dict)          # job id -> place found for a job stored without one
     candidates: list = field(default_factory=list)      # new jobs whose title matched, with descriptions
 
 
@@ -99,8 +101,24 @@ def _fetch_company(company, titles, store, source, filter_config, at, refused=No
                     job = dataclasses.replace(job, description=full)
             except Exception:
                 pass      # keep the job with what it has; the filters treat no years as "no years stated"
+        if not any(job.locations):
+            job = dataclasses.replace(job, locations=tuple(_place(company, job, source)))
         candidates.append(job)
-    return _Fetched(company, OK, reconciliation=rec, candidates=candidates)
+    listed = {j.job_id: j for j in jobs}
+    places = {}
+    for jid, r in rec.records.items():      # jobs kept earlier without a place: look once
+        if r.get("matched") and not r.get("closed") and not any(r.get("locations") or ()) and not r.get("place_looked"):
+            job = listed.get(jid) or Job(company.name, jid, r.get("title", ""), r.get("url", ""))
+            places[jid] = [x for x in job.locations if x] or _place(company, job, source)
+    return _Fetched(company, OK, reconciliation=rec, candidates=candidates, places=places)
+
+
+def _place(company, job, source):
+    """A job's place from its own page; [] if it can't be found (the filters then call it unknown)."""
+    try:
+        return source.locations(company, job)
+    except Exception:
+        return []
 
 
 def _record_company(store, settings, fetched, at, statuses):
@@ -109,6 +127,8 @@ def _record_company(store, settings, fetched, at, statuses):
     filtered = filtering.apply(fetched.candidates, settings.filters)
     scored = scoring.rank(filtered, settings.scoring, lambda _: company.industries)
     mark, again = filters_mark(settings.filters), set(rec.records) - set(rec.new)
+    for jid, place in fetched.places.items():
+        rec.records[jid].update(place_looked=at, **({"locations": place} if place else {}))
     for r in rec.records.values():
         if not r.get("matched"):
             r["judged"] = mark
@@ -158,7 +178,7 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
     # Fetch in parallel; save each successful company as soon as it's done, so a stopped run
     # keeps its work. Failures are only counted at the end, once we know whether the whole
     # run was a connection failure.
-    outcomes, failures, new_scored, updated_health = {}, [], [], {}
+    outcomes, failures, new_scored, updated_health, placed = {}, [], [], {}, 0
     t0 = time.time()
     with ThreadPoolExecutor(WORKERS) as pool:
         refused = set() if where == "cloud" else None      # the cloud stops asking a platform that refuses it
@@ -178,6 +198,7 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
                 outcomes[f.company.name] = f.outcome
                 report.checked += 1
                 if f.outcome == OK:
+                    placed += len(f.places)
                     scored = _record_company(store, settings, f, at, statuses)
                     h, event = health.apply_outcome(healths[f.company.name], OK, at,
                                                     found_new=bool(f.reconciliation.new))
@@ -196,6 +217,9 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
                 if progress:
                     progress(done_count, len(companies), f.company.name, f.outcome, sorted(pending.values()),
                              time.time() - t0)
+
+    if placed:
+        refilter(store)                # some of them turn out to be elsewhere
 
     if health.is_connection_failure(outcomes):
         report.status = "connection_failure"      # the user's connection: failure counts don't change

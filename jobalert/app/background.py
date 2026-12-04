@@ -56,7 +56,7 @@ def asked_for_check(install, now=None):
     """True once for each press of the button; an old, unanswered one is dropped."""
     f = install.base / "check-now"
     try:
-        at = f.read_text()
+        at = f.read_text().strip()
     except OSError:
         return False
     f.unlink(missing_ok=True)

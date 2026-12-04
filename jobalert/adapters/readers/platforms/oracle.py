@@ -10,6 +10,7 @@ from .. import limits
 from ..details import details
 from ..registry import reader
 from ..text import description_text
+from ..us_search import is_us, us_only
 from ... import http
 from ....domain import Job
 
@@ -17,10 +18,23 @@ from ....domain import Job
 @reader("oracle")
 def read(cfg, query, company=""):
     host, site = cfg["host"], cfg["site"]
+
+    def find_us(q):
+        finder = f'findReqs;siteNumber={site},facetsList=LOCATIONS,keyword="{q}",limit=1'
+        d = http.get(f"https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions",
+                     params={"onlyData": "true", "expand": "locationsFacet", "finder": finder}).json()
+        facet = ((d.get("items") or [{}])[0]).get("locationsFacet") or []
+        return next((str(x["Id"]) for x in facet if is_us(x.get("Name"))), None)
+    return us_only(("oracle", host, site), query, find_us, lambda us: _search(cfg, query, company, us))
+
+
+def _search(cfg, query, company, us):
+    host, site = cfg["host"], cfg["site"]
     jobs, offset, limit = [], 0, 25
     for _ in range(limits.MAX_PAGES):
         kw = f'keyword="{query}",' if query else ""   # an empty keyword returns nothing
-        finder = f'findReqs;siteNumber={site},{kw}limit={limit},offset={offset},sortBy=POSTING_DATES_DESC'
+        place = f"selectedLocationsFacet={us}," if us else ""
+        finder = f'findReqs;siteNumber={site},{kw}{place}limit={limit},offset={offset},sortBy=POSTING_DATES_DESC'
         d = http.get(f"https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions",
                  params={"onlyData": "true", "expand": "requisitionList.secondaryLocations", "finder": finder}).json()
         items = d.get("items") or [{}]

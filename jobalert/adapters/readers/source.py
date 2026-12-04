@@ -3,6 +3,7 @@ import dataclasses
 
 from .details import fetch_description
 from .registry import read_titles
+from .job_place import find_place
 from .text import plain
 
 
@@ -16,3 +17,7 @@ class ReaderJobSource:
     def description(self, company, job):
         """Full description text for one job (fetched only for new jobs)."""
         return plain(fetch_description(company.source, company.detail, job))
+
+    def locations(self, company, job):
+        """Where the job is, from its own page (only for jobs whose list doesn't say)."""
+        return find_place(company.source, job)

@@ -10,8 +10,22 @@ from .. import limits
 from ..details import details
 from ..registry import reader
 from ..text import description_text
+from ..us_search import is_us, us_only
 from ... import http
 from ....domain import Job
+
+
+def us_facet(facets, parameter=""):
+    """{parameter: [id]} that limits a search to the US, or None. Every company names its country
+    facet differently, and some nest it inside a location group."""
+    for f in facets or []:
+        name = f.get("facetParameter") or parameter
+        if f.get("facetParameter") is None and f.get("id") and "ountry" in parameter and is_us(f.get("descriptor")):
+            return {parameter: [f["id"]]}
+        found = us_facet(f.get("values"), name)
+        if found:
+            return found
+    return None
 
 
 def locations_of(text, path):
@@ -28,18 +42,37 @@ def locations_of(text, path):
 def read(slug, query, company=""):
     tenant, wd, site = slug.split("/")
     base = f"https://{tenant}.{wd}.myworkdayjobs.com"
-    jobs, offset = [], 0
+
+    def ask(offset, applied):
+        return http.get(f"{base}/wday/cxs/{tenant}/{site}/jobs", method="POST",
+                        json={"appliedFacets": applied or {}, "limit": 20, "offset": offset,
+                              "searchText": query}).json()
+    first = {}      # the search that looked for the US choice is also page 1 of a search without one
+
+    def find_us(q):
+        first["page"] = ask(0, None)
+        return us_facet(first["page"].get("facets"))
+
+    def page(offset, applied):
+        return first["page"] if not applied and not offset and "page" in first else ask(offset, applied)
+    return us_only(("workday", slug), query, find_us, lambda applied: _search(page, applied, base, site, company))
+
+
+def _search(ask, applied, base, site, company):
+    jobs, offset, total = [], 0, 0
     for _ in range(limits.MAX_PAGES):
-        d = http.get(f"{base}/wday/cxs/{tenant}/{site}/jobs", method="POST",
-                 json={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": query}).json()
+        d = ask(offset, applied)
         rows = d.get("jobPostings") or []
+        total = total or d.get("total") or 0        # many sites give the total on the first page only
         for j in rows:
             path = j.get("externalPath", "")
             jid = (j.get("bulletFields") or [path.rsplit("_", 1)[-1]])[0]
-            jobs.append(Job(company, jid, j.get("title", ""), f"{base}/en-US/{site}{path}",
-                            locations_of(j.get("locationsText", ""), path), j.get("postedOn", ""), "", jid))
+            locations = locations_of(j.get("locationsText", ""), path)
+            if applied and len(locations) and re.fullmatch(r"\d+ Locations?", (j.get("locationsText") or "").strip()):
+                locations.append("United States")      # one of several places, not shown in the list
+            jobs.append(Job(company, jid, j.get("title", ""), f"{base}/en-US/{site}{path}", locations, j.get("postedOn", ""), "", jid))
         offset += len(rows)
-        if not rows or offset >= (d.get("total") or 0):
+        if not rows or offset >= total:
             break
         time.sleep(limits.PAUSE)
     return jobs

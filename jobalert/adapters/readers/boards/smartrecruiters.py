@@ -9,16 +9,22 @@ from .. import limits
 from ..details import details
 from ..registry import reader
 from ..text import description_text
+from ..us_search import us_only
 from ... import http
 from ....domain import Job
 
 
 @reader("smartrecruiters")
 def read(slug, query, company=""):
+    return us_only(("smartrecruiters", slug), query, lambda q: "us", lambda country: _search(slug, query, company, country))
+
+
+def _search(slug, query, company, country):
     jobs, offset = [], 0
     for _ in range(limits.MAX_PAGES):
         d = http.get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings",
-                 params={"q": query, "limit": 100, "offset": offset}).json()
+                     params={"q": query, "limit": 100, "offset": offset,
+                             **({"country": country} if country else {})}).json()
         rows = d.get("content") or []
         for j in rows:
             loc = j.get("location") or {}
