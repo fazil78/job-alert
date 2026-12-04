@@ -1,6 +1,24 @@
 // The everyday screens: Jobs, a job's details, Companies, Check yourself, Activity.
 import { h, fill, get, post, when, dayOnly, shortDay, plural, toast, oops, button, ask, banner, bar, outside, tabs, select, copy, newId } from './lib.js';
 
+// ---- Check now: the button, and what became of it
+export function checkNow(ctx) {
+  const s = ctx.state, running = s.check.running;
+  return button(running ? 'Checking…' : 'Check now', async () => {
+    await post('check_now'); toast('Starting a check. It can take up to a minute to begin.'); await ctx.refresh();
+  }, { disabled: running || s.paused });
+}
+export function checkEnded(before, s) {
+  const c = s.check;
+  if (c.stopped && before.waiting) return 'The check didn\'t start. Try again, or restart your computer.';
+  if (c.stopped) return 'The check stopped before it finished. The next one starts by itself.';
+  if (!c.asked) return '';
+  if (c.reason) return /reach/.test(c.reason) ? 'GitHub couldn\'t be reached, so no check ran. Are you online?' : c.reason === 'paused' ? 'Job Alert is paused.' : 'Another computer just checked, so this one didn\'t.';
+  if (s.try?.status === 'offline') return 'This computer is offline, so no check ran.';
+  if (s.try && s.try.status !== 'ok') return 'The internet connection kept failing, so the check didn\'t finish.';
+  return s.last ? `Check finished: ${plural(s.last.new, 'new job')}.` : '';
+}
+
 // ---- Jobs ------------------------------------------------------------------------------------
 const view = { status: 'New', search: '', tab: 'm', show: 100 };
 const FIT = { 'Strong fit': 'strong', 'Good fit': 'good' };
@@ -9,6 +27,7 @@ const tagText = (t) => t.reposted ? `Reposted on ${shortDay(t.reposted)}` : t.cl
 const tags = (list) => list.length ? h('div', { class: 'row' }, list.map((t) => h('span', { class: 'tag' }, tagText(t)))) : null;
 
 function lastCheck(s) {
+  if (s.check.running && s.check.waiting) return 'A check starts within a minute.';
   if (s.check.running) return s.check.total ? `Checking now: ${s.check.done} of ${s.check.total} companies.` : 'Checking now…';
   if (!s.last && !s.cloud) return 'No check has run yet.';
   const l = s.last;
@@ -69,7 +88,7 @@ export async function jobs(main, ctx) {
         : h('div', { class: 'empty' }, data.jobs.length ? 'No jobs here. Try a longer time, another status, or clear the search.' : 'No jobs yet. They appear here after the first check.')),
       list.length > view.show && h('button', { onclick: () => { view.show += 200; draw(); } }, `Show more (${list.length - view.show} left)`));
   }
-  fill(main, ctx.banners(), h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, 'Jobs'), h('span', { class: 'muted s14' }, lastCheck(ctx.state), ' ', h('a', { href: '#/activity' }, 'Activity'))),
+  fill(main, ctx.banners(), h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, 'Jobs'), h('span', { class: 'muted s14' }, lastCheck(ctx.state), ' ', h('a', { href: '#/activity' }, 'Activity'), ' ', checkNow(ctx))),
     controls, body, h('p', { class: 'muted s13' }, 'Jobs you\'ve marked Saved, Applied or later stay under their status, even after the posting closes.'));
   drawControls();
   draw();
@@ -281,7 +300,7 @@ export async function activity(main, ctx) {
     const m = await get('minutes'), pct = Math.round(100 * m.used / m.free);
     fill(usage, h('p', {}, h('span', { class: 'b' }, `${Math.round(m.used)} of ${m.free.toLocaleString('en-US')} `), `free minutes used this month by Job Alert (${pct}%). Resets ${shortDay(m.resets)}.`), bar(Math.min(1, m.used / m.free), 'Minutes used'));
   })));
-  fill(main, h('h1', { tabindex: -1 }, 'Activity'),
+  fill(main, h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, 'Activity'), checkNow(ctx)),
     s.check.running && h('section', { class: 'card' }, h('h2', {}, 'Checking now'), h('p', { class: 's14', role: 'status' }, s.check.total ? `${s.check.done} of ${s.check.total} companies` : 'Starting…'), bar(s.check.total ? s.check.done / s.check.total : 0, 'Check progress')),
     h('div', { class: 'cards' },
       card('Last check · this computer', mine ? when(mine.at) : 'None yet', mine ? `${plural(mine.checked, 'company', 'companies')}, ${plural(mine.new, 'new job')}${mine.emailed ? ', emailed' : ''}.` : ''),

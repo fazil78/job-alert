@@ -14,7 +14,7 @@ git clone https://github.com/fazil78/job-alert.git
 cd job-alert && python3 install.py
 ```
 
-No administrator password is needed. Afterwards, open **Job Alert** from your Applications folder (Mac) or app menu (Linux).
+No administrator password is needed. Afterwards, open **Job Alert** with Command + Space on a Mac (type Job Alert; it's in the Applications folder inside your home folder) or app menu (Linux).
 
 - **Update:** press **Update now** when Job Alert offers a new version. Your jobs and settings are kept.
 - **Remove:** `python3 install.py --uninstall`. Your data stays unless you add `--delete-data`.

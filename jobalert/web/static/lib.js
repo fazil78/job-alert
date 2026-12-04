@@ -35,7 +35,7 @@ export async function startSession() {
 async function request(url, options, tries = 6) {
   for (let i = 0; ; i++) {
     try { return await fetch(url, options); } catch (e) {
-      if (i + 1 >= tries) throw new Error('Job Alert isn\'t answering. Open it again from your Applications folder or app menu.');
+      if (i + 1 >= tries) throw new Error('Job Alert isn\'t answering. Open Job Alert again (Mac: Command + Space, then type Job Alert; Linux: app menu).');
       await wait(400 * 2 ** i);
     }
   }

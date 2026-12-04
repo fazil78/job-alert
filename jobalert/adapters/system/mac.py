@@ -105,6 +105,11 @@ class MacManager:
             else:
                 raise RuntimeError(f"macOS didn't accept {label}: {r.stderr.strip()}")
 
+    def start_check(self):
+        """Run the schedule's job now. (A change to the pending file can take minutes to be noticed
+        when the job ran moments ago.) Nothing happens if it is already running."""
+        self._launchctl("kickstart", f"{self._domain()}/{CHECK}")
+
     def reregister_server(self):
         self.path(SERVER).write_bytes(plistlib.dumps(self.plists()[SERVER]))
         self._same.discard(SERVER)

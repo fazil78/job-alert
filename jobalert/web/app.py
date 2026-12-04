@@ -4,6 +4,7 @@ server.py turns HTTP into calls on this class. Everything real happens in jobale
 import csv
 import io
 import json
+import math
 import subprocess
 import sys
 import threading
@@ -16,6 +17,7 @@ from .. import __version__
 from ..adapters.github_api import GitHubAPI
 from ..adapters.secrets import SecretStore
 from ..adapters.storage import STATUSES
+from ..adapters.system import manager as schedule_manager
 from ..adapters.system.lock import single_run
 from ..app import background, companies, github_setup, setup_steps, switching, update
 from ..app.bootstrap import build
@@ -29,7 +31,7 @@ from ..core.health import CompanyHealth
 from ..core.scoring.matching import contains
 from ..domain.errors import TokenRejected
 from ..domain.keys import job_key
-from ..domain.timeutil import now_iso
+from ..domain.timeutil import now_iso, parse_iso
 from ..settings import Settings
 
 HOURS = (1, 2, 4, 8)
@@ -44,13 +46,17 @@ WHY_NOT = {"site refuses scripts": "This site blocks automated access.",
            "left out (decided)": "Job Alert doesn't read this company's site."}
 
 
+CHECK_NOW_GAP = 5            # minutes between checks, so job sites don't block the person
+
+
 class Problem(Exception):
     """Something the person can fix: shown to them as it is."""
 
 
 class App:
-    def __init__(self, install, secrets=None, api=GitHubAPI):
+    def __init__(self, install, secrets=None, api=GitHubAPI, manager=None):
         self.install, self.secrets, self._api = install, secrets or SecretStore(), api
+        self._manager = manager
         self._services = None
         self._jobs = {}            # job file -> (changed, company, its matches)
         self._github = None        # (checked at, result)
@@ -94,7 +100,8 @@ class App:
         cloud = next((r for r in reversed(runs["history"]) if r["where"] == "cloud" and r["status"] == "ok"), None)
         return {"version": __version__, "setup": setup_steps.state(self.install, s), "storage": s.app.storage,
                 "repo": s.app.github_repo, "paused": s.app.paused, "hours": s.app.fetch_every_hours,
-                "window": s.app.window_days, "last": last, "cloud": cloud, "last_laptop": runs.get("last_laptop", ""),
+                "window": s.app.window_days, "last": last, "cloud": cloud,
+                "try": next((r for r in reversed(runs["history"]) if r["where"] == "laptop"), None), "last_laptop": runs.get("last_laptop", ""),
                 "last_ok": max(runs.get("last_laptop", ""), runs.get("last_cloud", "")),
                 "synced": self._synced(), "check": background.progress(self.install, "check"),
                 "rescore": background.progress(self.install, "rescore"),
@@ -110,6 +117,24 @@ class App:
         excluded = set(self.store.companies.get()["excluded"])
         return sorted(n for n, d in self.store.companies.states().items()
                       if n not in excluded and CompanyHealth.from_dict(d).broken and not d.get("defunct"))
+
+    def check_now(self):
+        """The Check now button: a check before it's due."""
+        s = self.settings
+        if not setup_steps.ready_to_check(self.install, s):
+            raise Problem("Finish setting up Job Alert first.")
+        if s.app.paused:
+            raise Problem("Job Alert is paused. Resume it in Settings first.")
+        if background.progress(self.install, "check").get("running"):
+            raise Problem("A check is already running.")
+        last = self.store.runs.get().get("last_laptop", "")
+        gone = (parse_iso(now_iso()) - parse_iso(last)).total_seconds() / 60 if last else CHECK_NOW_GAP
+        if 0 <= gone < CHECK_NOW_GAP:
+            wait = math.ceil(CHECK_NOW_GAP - gone)
+            raise Problem(f"Job Alert checked just now. Try again in {wait} minute{'s' if wait != 1 else ''}, so job sites don't block you.")
+        background.ask_for_check(self.install)
+        self._start_schedule()
+        return {"ok": True}
 
     def github_status(self):
         """Asked once when the app opens: is the token about to expire?"""
@@ -583,8 +608,15 @@ class App:
         if not s.filters.titles:
             raise Problem("Set up your search first.")
         setup_steps.save(self.install, s, saved=setup_steps.FIRST_RUN)
-        self.install.pending.touch()                 # wakes the schedule, which starts the check
+        self._start_schedule()
         return {"ok": True}
+
+    def _start_schedule(self):
+        self.install.pending.touch()                 # in case starting it directly doesn't work
+        try:
+            (self._manager or schedule_manager(self.install)).start_check()
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     def first_run_state(self):
         runs = self.store.runs.get()

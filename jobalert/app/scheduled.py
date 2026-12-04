@@ -18,6 +18,7 @@ from .handover import claim_run
 from .sync import sync
 
 LAPTOP_WINDOW_HOURS = 12     # the cloud skips when the computer ran this recently
+SOON_HOURS = 0.25            # the Check now button: 5 minutes after another computer's run (the claim allows 10 minutes' slack)
 CLOUD_CLAIM_HOURS = 2        # another runner's claim younger than this means a check is under way
 
 
@@ -48,9 +49,10 @@ def cloud_due(settings, last_cloud, now):
     return True, ""
 
 
-def scheduled_run(services, where="laptop", remote=None, progress=None, limit=None, force=False, now=None):
+def scheduled_run(services, where="laptop", remote=None, progress=None, limit=None, force=False, now=None, soon=False):
     """where: "laptop" or "cloud". remote: a GitRemote when storage is GitHub, else None.
-    limit: check only the first N companies (testing). force: ignore the cloud's once-a-day rule."""
+    limit: check only the first N companies (testing). force: ignore the cloud's once-a-day rule.
+    soon: asked for by the person, so it needn't be a full interval after the last one."""
     store = services.store
     settings = store.settings.get()
     if where == "cloud":
@@ -61,7 +63,7 @@ def scheduled_run(services, where="laptop", remote=None, progress=None, limit=No
         check_run_module.WORKERS = 4        # pace requests from GitHub's servers
     if remote is not None:
         me = "cloud" if where == "cloud" else f"laptop:{socket.gethostname()}"
-        interval = CLOUD_CLAIM_HOURS if where == "cloud" else settings.app.fetch_every_hours
+        interval = CLOUD_CLAIM_HOURS if where == "cloud" else SOON_HOURS if soon else settings.app.fetch_every_hours
         claim = claim_run(remote, store, me, interval,
                           laptop_window_hours=LAPTOP_WINDOW_HOURS if where == "cloud" else None)
         if not claim.run:

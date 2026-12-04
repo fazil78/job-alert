@@ -17,6 +17,7 @@ from .quiet_check import quiet_check
 from .refilter import refilter
 from .rescore import rescore
 
+WAITING = timedelta(minutes=3)       # asked for a check, and the schedule never started it
 STALE = timedelta(minutes=20)        # no news for this long: it stopped
 WAIT_SECONDS = 45 * 60
 
@@ -40,9 +41,26 @@ def progress(install, kind, now=None):
         p = json.loads(f.read_text())
     except (OSError, ValueError):
         return {}
-    if p.get("running") and parse_iso(now or now_iso()) - parse_iso(p["at"]) > STALE:
+    if p.get("running") and parse_iso(now or now_iso()) - parse_iso(p["at"]) > (WAITING if p.get("waiting") else STALE):
         p.update(running=False, stopped=True)
     return p
+
+
+def ask_for_check(install):
+    """The Check now button. The schedule's own process does the check, so it goes on without the page."""
+    report(install, "check", 0, 0, waiting=True)
+    write_atomic(install.base / "check-now", now_iso())
+
+
+def asked_for_check(install, now=None):
+    """True once for each press of the button; an old, unanswered one is dropped."""
+    f = install.base / "check-now"
+    try:
+        at = f.read_text()
+    except OSError:
+        return False
+    f.unlink(missing_ok=True)
+    return parse_iso(now or now_iso()) - parse_iso(at) < timedelta(minutes=10)
 
 
 def start(install, kind, *args):

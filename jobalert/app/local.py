@@ -42,23 +42,26 @@ def tick(install, token=None, now=None, services=None, remote=None, run=schedule
         settings = services.store.settings.get()
         if not setup_steps.ready_to_check(install, settings):
             return "not set up yet"
+        asked = background.asked_for_check(install)
         if settings.app.storage == "github" and remote is None:
             remote = github_remote(services, token)
         update_check(install)
-        if check_due(services.store, now or now_iso()):
-            print(now or now_iso(), "starting a check", flush=True)
+        if asked or check_due(services.store, now or now_iso()):
+            print(now or now_iso(), "starting a check" + (" (Check now button)" if asked else ""), flush=True)
             background.report(install, "check", 0, 0)
 
             def progress(done, total, company, outcome, still_running, seconds):
                 _log_progress(done, total, company, outcome, still_running, seconds)
                 if done % 5 == 0 or outcome == "waiting" or done == total:
                     background.report(install, "check", done, total)
+            why = ""
             try:
-                r = run(services, where="laptop", remote=remote, progress=progress)
+                r = run(services, where="laptop", remote=remote, progress=progress, **({"soon": True} if asked else {}))
+                why = "" if r.ran else r.reason
                 if r.ran:
                     prune_descriptions(services.store)
             finally:
-                background.report(install, "check", 0, 0, running=False)
+                background.report(install, "check", 0, 0, running=False, asked=asked, reason=why)
             return f"check: {r.report.summary()}" if r.ran else f"no check: {r.reason}"
         if remote is not None:
             return f"sync: {sync(remote).status}"
@@ -118,7 +121,7 @@ def uninstall(install, token=None, manager=None, delete_token=None, delete_data=
     (manager or default_manager(install)).remove()
     if delete_token:
         delete_token()
-    for name in ("venv", "background", "template", "progress", "logs", "install.json", "pending", "check.lock"):
+    for name in ("venv", "background", "template", "progress", "logs", "install.json", "pending", "check.lock", "check-now"):
         p = install.base / name
         shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
     if delete_data:

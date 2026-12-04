@@ -57,6 +57,9 @@ class LinuxManager:
             if r.returncode:
                 raise RuntimeError(f"systemd didn't accept {name}: {r.stderr.strip()}")
 
+    def start_check(self):
+        self._systemctl("start", "--no-block", "job-alert-check.service")
+
     def reregister_server(self):
         self._systemctl("stop", "job-alert-server.socket", "job-alert-server.service")
         self.write()

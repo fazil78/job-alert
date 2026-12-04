@@ -93,7 +93,7 @@ def main():
     if not first_time:
         step("Updated. Your browser wasn't opened; open Job Alert as usual")
         return
-    step("Done. Open Job Alert from your Applications folder" if sys.platform == "darwin" else "Done. Open Job Alert from your app menu")
+    step("Done. To open Job Alert later: press Command + Space and type Job Alert" if sys.platform == "darwin" else "Done. Open Job Alert from your app menu")
     subprocess.run([python, "-m", "jobalert", "open", "--base", str(base)])
 
 

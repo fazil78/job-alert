@@ -30,7 +30,7 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
 # what the page may ask for (GET) and do (POST): each is a method of web/app.py's App
 READS = {"state", "github_status", "jobs", "job", "companies", "reader_prompt", "check_yourself", "activity", "minutes",
          "get_settings", "export_settings", "export_csv", "restore_points", "first_run_state"}
-ACTIONS = {"sync", "set_status", "set_note", "set_window", "company_action", "recheck", "save_settings", "pause",
+ACTIONS = {"sync", "check_now", "set_status", "set_note", "set_window", "company_action", "recheck", "save_settings", "pause",
            "import_settings", "check_token", "connect_github", "replace_token", "switch_to_local", "start_over",
            "send_test", "restore", "setup_save", "first_run", "finish_setup", "update_now", "uninstall"}
 

@@ -1,6 +1,6 @@
 // Starts the app: the header, which screen is shown, banners, and keeping a long-open tab fresh.
 import { h, fill, get, post, ago, toast, oops, banner, plural, ask, startSession, session, button } from './lib.js';
-import { jobs, job, companies, yourself, activity } from './screens.js';
+import { checkEnded, jobs, job, companies, yourself, activity } from './screens.js';
 import { settings, edit } from './settings.js';
 import { setup, replaceToken, switchGithub, switchLocal } from './setup.js';
 
@@ -50,6 +50,7 @@ function watch() {
     try {
       await ctx.refreshState();
       const now = ctx.state, after = [now.check.running, now.rescore.running, now.quiet.running, now.update.state].join();
+      if (s.check.running && !now.check.running) { const m = checkEnded(s.check, now); if (m) toast(m); }
       if (after !== before || ['activity', 'companies'].includes(current) && (now.check.running || now.quiet.running)) await quietly();
       if (s.update.state === 'running') await startSession();
     } catch (e) { timer = setTimeout(watch, 5000); }
