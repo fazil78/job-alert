@@ -8,7 +8,7 @@ import time
 from .. import limits
 from ..details import details
 from ..registry import reader
-from ..text import strip_html
+from ..text import description_text
 from ... import http
 from ....domain import Job
 
@@ -37,5 +37,5 @@ def fetch_details(slug, job):
     """The posting's job description, qualifications and additional information."""
     d = http.get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{job.job_id}").json()
     sections = (d.get("jobAd") or {}).get("sections") or {}
-    return "\n".join(strip_html((sections.get(k) or {}).get("text"))
+    return "\n".join(description_text((sections.get(k) or {}).get("text"))
                      for k in ("jobDescription", "qualifications", "additionalInformation"))

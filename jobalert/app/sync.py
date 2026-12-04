@@ -9,6 +9,7 @@ import json
 from dataclasses import dataclass, field
 
 from ..adapters.storage import DATA_PATHS
+from ..adapters.storage.files import data_lock
 from ..core.sync import merge_json, merge_text
 from ..domain.timeutil import now_iso
 
@@ -67,13 +68,17 @@ def _bring_in_remote(remote):
 
 def sync(remote, message=None, paths=DATA_PATHS):
     """Commit local changes to the data files, take in the repo's, push. Safe to call any time."""
-    remote.commit_all(message or f"Job Alert update ({now_iso()})", paths=paths)
+    message = message or f"Job Alert update ({now_iso()})"
+    with data_lock(remote.folder):
+        remote.commit_all(message, paths=paths)
     merged = []
     for _ in range(MAX_ATTEMPTS):
         if not remote.fetch():
             return SyncResult("offline", merged, detail="the repo couldn't be reached; changes are kept here")
         if remote.remote_has_branch():
-            merged += _bring_in_remote(remote)
+            with data_lock(remote.folder):
+                remote.commit_all(message, paths=paths)       # an edit saved while fetching
+                merged += _bring_in_remote(remote)
         if remote.head() is None:
             return SyncResult("ok", merged)
         result = remote.push()

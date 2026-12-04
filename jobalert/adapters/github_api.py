@@ -31,6 +31,16 @@ class GitHubAPI:
         r.raise_for_status()
         return r
 
+    def repository(self):
+        """{"private": bool, "can_write": bool}; None when the token can't see the repository."""
+        try:
+            r = self._get(f"/repos/{self.repo}").json()
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                return None
+            raise
+        return {"private": bool(r.get("private")), "can_write": bool((r.get("permissions") or {}).get("push"))}
+
     def token_expiry(self):
         header = self._get(f"/repos/{self.repo}").headers.get("github-authentication-token-expiration", "")
         if not header:

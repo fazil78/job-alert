@@ -1,0 +1,100 @@
+"""Work that outlives the web page: the first check, re-scoring, re-checking companies.
+
+Each kind writes its progress to <install>/progress/<kind>.json, which the page reads. The web
+server stops when nobody uses it, so this work runs in its own process."""
+import json
+import subprocess
+import sys
+import time
+from datetime import timedelta
+
+from ..adapters.storage.files import write_atomic
+from ..adapters.system.lock import single_run
+from ..domain.timeutil import now_iso, parse_iso
+from . import companies
+from .bootstrap import build
+from .quiet_check import quiet_check
+from .refilter import refilter
+from .rescore import rescore
+
+STALE = timedelta(minutes=20)        # no news for this long: it stopped
+WAIT_SECONDS = 45 * 60
+
+
+def _file(install, kind):
+    return install.base / "progress" / f"{kind}.json"
+
+
+def _again(install, kind):
+    return install.base / "progress" / f"{kind}.again"
+
+
+def report(install, kind, done, total, running=True, **more):
+    write_atomic(_file(install, kind), json.dumps({"done": done, "total": total, "running": running, "at": now_iso(), **more}))
+
+
+def progress(install, kind, now=None):
+    """{"running", "done", "total", ...} or {} when it never ran."""
+    f = _file(install, kind)
+    try:
+        p = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return {}
+    if p.get("running") and parse_iso(now or now_iso()) - parse_iso(p["at"]) > STALE:
+        p.update(running=False, stopped=True)
+    return p
+
+
+def start(install, kind, *args):
+    """Start `kind` ("rescore" | "quiet") in its own process. False if it's already running."""
+    if progress(install, kind).get("running"):
+        _again(install, kind).touch()             # e.g. settings changed again: it starts over when done
+        return False
+    report(install, kind, 0, 0)
+    install.logs.mkdir(parents=True, exist_ok=True)
+    with open(install.logs / f"{kind}.log", "a") as log:
+        subprocess.Popen([sys.executable, "-m", "jobalert", "background", "--base", str(install.base), kind, *args],
+                         cwd=install.base, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                         start_new_session=True)
+    return True
+
+
+def _rescore(install, services, names):
+    hidden, returned = refilter(services.store)
+    n = rescore(services.store, companies.industries_of(services.store, services.catalog),
+                progress=lambda d, t: report(install, "rescore", d, t) if d % 25 == 0 else None)
+    return {"rescored": n, "hidden": hidden, "returned": returned}
+
+
+def _quiet(install, services, names):
+    r = quiet_check(services.store, services.catalog, services.finder, services.source, only=names or None,
+                    progress=lambda d, t, name: report(install, "quiet", d, t, names=names))
+    return {"names": names, "checked": len(r.checked), "moved": r.moved, "needs_reader": r.needs_reader,
+            "skipped": r.skipped}
+
+
+KINDS = {"rescore": _rescore, "quiet": _quiet}
+
+
+def run(install, kind, names=(), wait=WAIT_SECONDS):
+    """Do the work, waiting for a running check first. Returns what happened."""
+    give_up = time.monotonic() + wait
+    while True:
+        with single_run(install.base / "check.lock") as mine:
+            if mine:
+                try:
+                    result = KINDS[kind](install, build(install.data), list(names))
+                    while kind == "rescore" and _again(install, kind).exists():
+                        _again(install, kind).unlink()
+                        result = KINDS[kind](install, build(install.data), [])
+                except Exception as e:
+                    report(install, kind, 0, 0, running=False, error=f"{type(e).__name__}: {e}"[:200])
+                    raise
+                report(install, kind, 1, 1, running=False, **result)
+                install.pending.touch()          # the schedule syncs it
+                return result
+        if time.monotonic() > give_up:
+            report(install, kind, 0, 0, running=False, error="a check was still running")
+            return {}
+        report(install, kind, 0, 0, waiting=True)
+        time.sleep(min(5, wait or 1))

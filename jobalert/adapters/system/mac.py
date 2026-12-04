@@ -1,6 +1,6 @@
 """macOS: two launchd agents and a Dock app.
 
-com.jobalert.check    every 2 hours (a missed time runs once on wake), when the pending file
+com.jobalert.check    every hour (a missed time runs once on wake), when the pending file
                       changes, and when the network changes (macOS rewrites resolv.conf).
 com.jobalert.server   launchd holds the port and starts the web server on the first visit.
 """
@@ -14,7 +14,7 @@ CHECK, SERVER = "com.jobalert.check", "com.jobalert.server"
 # with a proper name instead of "python".
 LAUNCHERS = {CHECK: ("Job Alert", "tick"), SERVER: ("Job Alert Page", "serve")}
 RESOLV = "/private/var/run/resolv.conf"
-INTERVAL_SECONDS = 2 * 60 * 60
+INTERVAL_SECONDS = 60 * 60       # each wake-up checks whether a check is due (the person's setting)
 
 
 class MacManager:
@@ -22,6 +22,7 @@ class MacManager:
         self.install = install
         self.agents = install.home / "Library" / "LaunchAgents"
         self.app = install.home / "Applications" / "Job Alert.app"
+        self._same = set()                 # jobs whose files write() found unchanged
 
     # ---- file contents -------------------------------------------------------------------
     def plists(self):
@@ -49,8 +50,10 @@ class MacManager:
         for label, (_, command) in LAUNCHERS.items():
             script = self.launcher(label)
             script.parent.mkdir(parents=True, exist_ok=True)
-            script.write_text(f'#!/bin/sh\nexec "{self.install.python}" -m jobalert {command} --base "{self.install.base}"\n')
-            script.chmod(0o755)
+            text = f'#!/bin/sh\nexec "{self.install.python}" -m jobalert {command} --base "{self.install.base}"\n'
+            if not script.exists() or script.read_text() != text:
+                script.write_text(text)
+                script.chmod(0o755)
 
     def path(self, label):
         return self.agents / f"{label}.plist"
@@ -66,7 +69,12 @@ class MacManager:
         self.agents.mkdir(parents=True, exist_ok=True)
         self._write_launchers()
         for label, content in self.plists().items():
-            self.path(label).write_bytes(plistlib.dumps(content))
+            data = plistlib.dumps(content)
+            if self.path(label).exists() and self.path(label).read_bytes() == data:
+                self._same.add(label)
+            else:
+                self._same.discard(label)
+                self.path(label).write_bytes(data)
         self._write_app()
 
     def _write_app(self):
@@ -80,8 +88,14 @@ class MacManager:
         script.chmod(0o755)
 
     def register(self, labels=(CHECK, SERVER)):
-        """Load the agents. Raises RuntimeError in plain words if launchd refuses."""
+        """Load the agents. Raises RuntimeError in plain words if launchd refuses. An unchanged one
+        that is already loaded stays: macOS shows a notification for every one that is loaded again."""
         for label in labels:
+            target = f"{self._domain()}/{label}"
+            if label in self._same and self._launchctl("print", target).returncode == 0:
+                if label == SERVER:             # the next visit starts the new version
+                    self._launchctl("kill", "SIGTERM", target)
+                continue
             self._launchctl("bootout", f"{self._domain()}/{label}")
             for attempt in range(10):           # bootout finishes a moment after it returns
                 r = self._launchctl("bootstrap", self._domain(), str(self.path(label)))
@@ -93,6 +107,7 @@ class MacManager:
 
     def reregister_server(self):
         self.path(SERVER).write_bytes(plistlib.dumps(self.plists()[SERVER]))
+        self._same.discard(SERVER)
         self.register((SERVER,))
 
     def remove(self):

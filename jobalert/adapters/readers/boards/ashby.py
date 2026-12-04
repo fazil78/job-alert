@@ -9,7 +9,7 @@ import json
 
 from ..details import details
 from ..registry import reader
-from ..text import all_words_in, strip_html
+from ..text import all_words_in, description_text
 from ... import http
 from ....domain import Job
 
@@ -62,6 +62,6 @@ def read(slug, query, company=""):
 def fetch_details(slug, job):
     """From the job's page; if the board has no public pages, from the API's full list."""
     try:
-        return strip_html((_page_data(job.url).get("posting") or {}).get("descriptionHtml"))
+        return description_text((_page_data(job.url).get("posting") or {}).get("descriptionHtml"))
     except (http.RequestError, ValueError):
         return next((j.description for j in _from_api(slug, "") if j.job_id == job.job_id), "")

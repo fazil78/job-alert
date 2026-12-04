@@ -1,0 +1,87 @@
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: #F6F5F2; color: #1B1B1A; font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif }
+h1, h2, h3, p, ol, ul, dl, fieldset { margin: 0; padding: 0 }
+h1, .brand { font-family: "Space Grotesk", Inter, system-ui, sans-serif; line-height: 1.2 }
+h1 { font-size: 28px } h2 { font-size: 18px } h3 { font-size: 15px }
+a { color: #1F4FBF } a:hover { color: #163A8C }
+:focus-visible { outline: 3px solid #1F4FBF; outline-offset: 2px }
+h1:focus, main:focus { outline: 0 }
+button, input, select, textarea { font: inherit; color: inherit }
+input, select, textarea { font-size: 14px; border: 1px solid #C9C8C3; border-radius: 8px; background: #fff; min-height: 40px; padding: 0 12px; max-width: 100% }
+textarea { padding: 10px 12px; resize: vertical; width: 100% }
+input[type=radio], input[type=checkbox] { min-height: 0; width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: #1F4FBF }
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #C9C8C3; background: #fff; color: #1B1B1A; font-size: 14px; cursor: pointer; text-decoration: none }
+button:hover, .button:hover { background: #F6F5F2; color: #1B1B1A }
+button:disabled { opacity: .55; cursor: default }
+.primary { background: #1F4FBF; border-color: #1F4FBF; color: #fff; font-weight: 600 } .primary:hover { background: #163A8C; color: #fff }
+.danger { color: #9A1B1B; border-color: #D9A5A5 }
+.link { border: 0; background: none; padding: 0; min-height: 0; color: #1F4FBF; text-decoration: underline; font: inherit }
+.small { min-height: 34px; padding: 0 10px; font-size: 13px }
+.muted { color: #5A5A57 } .s13 { font-size: 13px } .s14 { font-size: 14px } .b { font-weight: 600 }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+.loading { padding: 48px 24px; color: #5A5A57 }
+header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 12px 32px; background: #fff; border-bottom: 1px solid #E3E2DE }
+.brand { font-size: 18px; font-weight: 700 }
+header nav { display: flex; flex-wrap: wrap; gap: 4px }
+header nav a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 8px; text-decoration: none; font-weight: 500; color: #3D3D3B }
+header nav a[aria-current] { font-weight: 600; background: #E8EEFB; color: #1D47A8 }
+.count { font-size: 12px; font-weight: 600; background: #F1F0EC; border-radius: 999px; padding: 1px 8px; color: #3D3D3B }
+.right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 20px }
+main.narrow { max-width: 760px }
+.stack { display: flex; flex-direction: column; gap: 8px } .stack.g12 { gap: 12px } .stack.g16 { gap: 16px } .stack.g4 { gap: 4px }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px } .row.g16 { gap: 12px 24px } .row.between { justify-content: space-between }
+.grow { flex: 1 1 220px } .row .grow input { flex: 1; width: 100% }
+.card { background: #fff; border: 1px solid #E3E2DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px }
+.banner { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: #FFF4E0; color: #5C3A00; border-radius: 10px; padding: 12px 16px; font-size: 14px }
+.banner > span { flex: 1 1 320px } .banner a, .banner .link { color: inherit; font-weight: 600 }
+.banner.info { background: #E8EEFB; color: #163A8C } .banner.ok { background: #E6F4EA; color: #1E6B3A } .banner.bad { background: #FBE9E7; color: #7A1C10 }
+.segments { display: flex; flex-wrap: wrap; gap: 4px; background: #ECEBE7; border-radius: 10px; padding: 4px }
+.segments button { min-height: 36px; padding: 0 12px; border: 0; background: transparent; color: #3D3D3B }
+.segments button[aria-pressed=true] { background: #fff; font-weight: 600; color: #1B1B1A }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E2DE }
+.tabs button { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: #5A5A57; font-size: 15px; font-weight: 500 }
+.tabs button[aria-selected=true] { border-bottom-color: #1F4FBF; color: #1B1B1A; font-weight: 600 }
+.scroll { overflow-x: auto; background: #fff; border: 1px solid #E3E2DE; border-radius: 12px }
+table { width: 100%; min-width: 820px; border-collapse: collapse; font-size: 14px }
+th { text-align: left; color: #5A5A57; font-size: 13px; font-weight: 600; padding: 12px 16px }
+td { padding: 14px 16px; border-top: 1px solid #ECEBE7; vertical-align: top; color: #3D3D3B; overflow-wrap: anywhere }
+td.jobcell { min-width: 320px } td select { min-height: 36px; padding: 0 8px } td.nowrap, th.nowrap { white-space: nowrap }
+.jobtitle { font-weight: 600; font-size: 15px }
+.fit { display: inline-block; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 13px; white-space: nowrap; background: #F1F0EC; color: #3D3D3B }
+.fit.strong { background: #E6F4EA; color: #1E6B3A } .fit.good { background: #E8EEFB; color: #1D47A8 }
+.tag { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: #F1F0EC; color: #3D3D3B } .tag.warn { background: #FFF4E0; color: #5C3A00 }
+.empty { padding: 32px 20px; text-align: center; color: #5A5A57 }
+.cols { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start }
+.cols > .main { flex: 999 1 520px; min-width: 0 } .cols > aside { flex: 1 1 340px; display: flex; flex-direction: column; gap: 16px; max-width: 100% }
+.description { white-space: pre-line; line-height: 1.6; overflow-wrap: anywhere }
+mark { background: #E8EEFB; color: #163A8C; padding: 0 2px } mark.years { background: #FFF4E0; color: #5C3A00 }
+.pills { display: flex; flex-wrap: wrap; gap: 6px }
+.pills button { min-height: 36px; padding: 0 12px; border-radius: 999px } .pills button[aria-checked=true] { background: #1F4FBF; border-color: #1F4FBF; color: #fff; font-weight: 600 }
+ol.plain, ul.plain { list-style: none } ol.steps, ul.points { padding-left: 22px; display: flex; flex-direction: column; gap: 6px }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.chip { display: inline-flex; align-items: center; gap: 2px; background: #F1F0EC; border-radius: 8px; padding: 0 2px 0 10px; font-size: 14px; min-height: 34px }
+.chip button { min-height: 30px; width: 30px; padding: 0; border: 0; background: none; font-size: 16px; color: #5A5A57 }
+.chips input { min-height: 34px; width: 170px }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px }
+.big { font-size: 20px; font-weight: 600 }
+.bar { height: 10px; border-radius: 999px; background: #ECEBE7; overflow: hidden } .bar > div { height: 100%; background: #1F4FBF; transition: width .4s }
+.opt { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer }
+fieldset { border: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0 } legend { font-weight: 600; padding: 0; margin-bottom: 8px }
+.choice { border: 1px solid #E3E2DE; border-radius: 12px; background: #fff; padding: 18px; display: flex; gap: 12px; align-items: flex-start; cursor: pointer } .choice:has(input:checked) { border-color: #1F4FBF; box-shadow: 0 0 0 1px #1F4FBF }
+.choice h2 { font-size: 17px }
+ol.progress { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; font-size: 13px }
+ol.progress li { display: inline-flex; gap: 6px; padding: 6px 12px; border-radius: 999px; background: #ECEBE7; color: #5A5A57 }
+ol.progress li.done { background: #E6F4EA; color: #1E6B3A } ol.progress li.now { background: #1F4FBF; color: #fff; font-weight: 600 }
+ol.milestones { list-style: none; display: flex; flex-direction: column; gap: 14px } ol.milestones li { display: flex; gap: 14px } .num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #E8EEFB; color: #1D47A8; font-weight: 700; display: grid; place-items: center }
+ol.rank { list-style: none; display: flex; flex-direction: column; gap: 6px } ol.rank li { display: flex; align-items: center; gap: 10px; border: 1px solid #E3E2DE; border-radius: 10px; padding: 4px 8px; background: #fff } ol.rank li.over { border-color: #1F4FBF; box-shadow: 0 0 0 2px #1F4FBF } ol.rank li.dragging { opacity: .5 }
+.handle { cursor: grab; border: 0; background: none; padding: 0 8px; color: #5A5A57 } .x { border: 0; background: none; width: 34px; padding: 0; margin-left: auto; color: #5A5A57; font-size: 16px }
+dl.facts { display: grid; grid-template-columns: minmax(110px, 160px) 1fr; gap: 8px 16px; font-size: 14px } dt { color: #5A5A57 } dd { margin: 0; overflow-wrap: anywhere }
+.settings { display: flex; gap: 32px; align-items: flex-start } .settings > nav { position: sticky; top: 20px; flex: none; width: 210px; display: flex; flex-direction: column; gap: 2px; font-size: 14px } .settings > nav button { justify-content: flex-start; border: 0; background: none; color: #3D3D3B; text-align: left } .settings > nav button:hover { background: #ECEBE7 } .settings > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px }
+.field { display: flex; flex-direction: column; gap: 6px } .field > label, .label { font-weight: 600; font-size: 14px }
+.num-in { width: 90px }
+dialog { border: 0; border-radius: 16px; padding: 28px; max-width: 560px; width: calc(100% - 32px); box-shadow: 0 20px 60px #0004; color: inherit } dialog::backdrop { background: #1B1B1A88 } dialog form, dialog .stack { display: flex; flex-direction: column; gap: 14px }
+dialog h1 { font-size: 22px }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20 } #toast > div { background: #1B1B1A; color: #fff; border-radius: 10px; padding: 12px 16px; display: flex; gap: 16px; align-items: center; font-size: 14px; max-width: 90vw } #toast .link { color: #BFD0FF }
+@media (max-width: 760px) { header.top { padding: 12px 16px } main { padding: 20px 16px 40px } .settings { flex-direction: column } .settings > nav { display: none } h1 { font-size: 24px } .right { margin-left: 0 } }

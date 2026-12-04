@@ -8,7 +8,7 @@ import json
 import re
 from html import unescape
 
-from .text import strip_html
+from .text import description_text
 
 _SCRIPT = re.compile(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', re.S | re.I)
 
@@ -59,7 +59,7 @@ def title(posting):
 
 
 def description(posting):
-    return strip_html(posting.get("description"))
+    return description_text(posting.get("description"))
 
 
 def date_posted(posting):

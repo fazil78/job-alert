@@ -23,12 +23,13 @@ class StatusesRepo:
         if status not in STATUSES:
             raise ValueError(f"unknown status {status!r}")
         at = at or now_iso()
-        records = self.all()
-        rec = records.get(key, {"history": []})
-        rec["history"] = rec.get("history", []) + [{"status": status, "at": at}]
-        rec.update(status=status, at=at)
-        records[key] = rec
-        self._files.write(FILE, records)
+        with self._files.lock():
+            records = self.all()
+            rec = records.get(key, {"history": []})
+            rec["history"] = rec.get("history", []) + [{"status": status, "at": at}]
+            rec.update(status=status, at=at)
+            records[key] = rec
+            self._files.write(FILE, records)
 
     def replace_all(self, records):
         self._files.write(FILE, records)

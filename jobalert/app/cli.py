@@ -8,7 +8,7 @@
     python -m jobalert run --data DIR [--where laptop|cloud]     a scheduled run: hand-over, check, alert, sync
     python -m jobalert sync --data DIR                           sync with the GitHub repo now
 Installed app (called by the schedule, the shortcut and install.py):
-    python -m jobalert tick|serve|open|register|update|uninstall [--base DIR]
+    python -m jobalert tick|serve|open|register|update|uninstall|background [--base DIR]
 """
 import argparse
 import json
@@ -116,7 +116,6 @@ def _installed(args):
     import sys
     from .. import __version__
     from ..adapters.secrets import SecretStore
-    from ..adapters.storage import Store
     from ..adapters.system import Install
     from ..domain.timeutil import now_iso
     from . import local, update
@@ -124,10 +123,10 @@ def _installed(args):
     if args.command == "tick":
         print(now_iso(), local.tick(install, token=SecretStore().get_token()), flush=True)
     elif args.command == "serve":
+        from ..web.app import App
         from ..web.server import serve
         sock = local.activated_socket()
-        serve(Store(install.data), __version__, sock=sock, port=0 if sock else install.port,
-              updates=update.Button(install))
+        serve(App(install), __version__, sock=sock, port=0 if sock else install.port)
     elif args.command == "open":
         print(local.open_app(install) or "Opened Job Alert.")
     elif args.command == "register":
@@ -135,6 +134,9 @@ def _installed(args):
         print(f"Job Alert is at http://127.0.0.1:{install.port}/")
         if args.template:
             print("Workflow files:", update.replace_workflows(install, args.template, SecretStore().get_token()) or "not needed")
+    elif args.command == "background":
+        from . import background
+        print(now_iso(), args.kind, background.run(install, args.kind, args.names), flush=True)
     elif args.command == "update":
         print(now_iso(), update.run_update(install), flush=True)
     elif args.command == "uninstall":
@@ -175,9 +177,12 @@ def main(argv=None):
         if name == "quiet-check":
             sp.add_argument("--all", action="store_true", help="check every company now (the Full check button)")
             sp.add_argument("--company", nargs="*", help="check just these companies")
-    for name in ("tick", "serve", "open", "register", "update", "uninstall"):
+    for name in ("tick", "serve", "open", "register", "update", "uninstall", "background"):
         sp = sub.add_parser(name)
         sp.add_argument("--base", help="the install folder (default: the standard place)")
+        if name == "background":
+            sp.add_argument("kind", choices=["rescore", "quiet"])
+            sp.add_argument("names", nargs="*")
         if name == "register":
             sp.add_argument("--template", help="after an update: put these workflow files in the person's repo")
         if name == "uninstall":

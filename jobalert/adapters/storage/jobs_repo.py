@@ -25,11 +25,12 @@ class JobsRepo:
 
     def update(self, company, changes):
         """Merge fields into stored jobs: changes = {job_id: {field: value}}; unknown ids are ignored."""
-        records = self.of_company(company)
-        for jid, fields in changes.items():
-            if jid in records:
-                records[jid].update(fields)
-        self.save(company, records)
+        with self._files.lock():
+            records = self.of_company(company)
+            for jid, fields in changes.items():
+                if jid in records:
+                    records[jid].update(fields)
+            self.save(company, records)
 
     def companies(self):
         """Names of every company that has stored jobs."""

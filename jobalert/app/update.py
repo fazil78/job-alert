@@ -70,22 +70,6 @@ def start(install):
     return True
 
 
-class Button:
-    """What the web page needs: is there an update, how is it going, start it."""
-
-    def __init__(self, install):
-        self._install = install
-
-    def available(self):
-        return available(self._install)
-
-    def state(self):
-        return state(self._install)
-
-    def start(self):
-        return start(self._install)
-
-
 def run_update(install, updates=None, installer=None, wait=WAIT_FOR_CHECK_SECONDS):
     """Download the newest version and run its installer. Returns the message shown to the person."""
     installer = installer or _install

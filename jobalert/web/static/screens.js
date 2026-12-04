@@ -1,0 +1,295 @@
+// The everyday screens: Jobs, a job's details, Companies, Check yourself, Activity.
+import { h, fill, get, post, when, dayOnly, shortDay, plural, toast, oops, button, ask, banner, bar, outside, tabs, select, copy, newId } from './lib.js';
+
+// ---- Jobs ------------------------------------------------------------------------------------
+const view = { status: 'New', search: '', tab: 'm', show: 100 };
+const FIT = { 'Strong fit': 'strong', 'Good fit': 'good' };
+export const fit = (label) => h('span', { class: `fit ${FIT[label] || ''}` }, label || '—');
+const tagText = (t) => t.reposted ? `Reposted on ${shortDay(t.reposted)}` : t.closed ? `Closed on ${shortDay(t.closed)}` : t.text;
+const tags = (list) => list.length ? h('div', { class: 'row' }, list.map((t) => h('span', { class: 'tag' }, tagText(t)))) : null;
+
+function lastCheck(s) {
+  if (s.check.running) return s.check.total ? `Checking now: ${s.check.done} of ${s.check.total} companies.` : 'Checking now…';
+  if (!s.last && !s.cloud) return 'No check has run yet.';
+  const l = s.last;
+  const next = s.paused ? ' Paused: no checks until you resume.' : l ? ` Next ${nextCheck(s)}.` : '';
+  return l ? `Last check ${when(l.at)} on this computer: ${plural(l.new, 'new job')}.${next}` : `Last check ${when(s.cloud.at)} in GitHub's cloud: ${plural(s.cloud.new, 'new job')}.${next}`;
+}
+export function nextCheck(s) {
+  const at = new Date(new Date(s.last_laptop || s.last?.at || 0).getTime() + s.hours * 36e5);
+  return at <= new Date() ? 'when this computer is next awake and online, within the hour' : `around ${when(at.toISOString()).replace('Today ', '')}`;
+}
+
+export async function jobs(main, ctx) {
+  const data = await get('jobs');
+  ctx.title('Jobs');
+  let win = data.window;
+  const body = h('div', { class: 'stack g16' });
+  const controls = h('div', { class: 'row g16' });
+  const matching = () => {
+    const since = Date.now() - win * 864e5, q = view.search.trim().toLowerCase();
+    return data.jobs.filter((j) => (view.status === 'All' || j.status === view.status)
+      && (view.status !== 'New' && view.status !== 'All' || new Date(j.seen) >= since)
+      && (!q || j.title.toLowerCase().includes(q) || j.company.toLowerCase().includes(q)));
+  };
+  function drawControls() {
+    const timed = view.status === 'New' || view.status === 'All';
+    const search = h('input', { id: 'q', type: 'search', value: view.search, placeholder: 'Title or company', oninput: (e) => { view.search = e.target.value; view.show = 100; draw(); } });
+    fill(controls,
+      h('div', { class: 'row' }, h('span', { class: 'label' }, 'First seen in the last'),
+        timed ? h('div', { class: 'segments', role: 'group', 'aria-label': 'First seen in the last' }, data.windows.map((d) =>
+          h('button', { type: 'button', 'aria-pressed': String(d === win), onclick: () => { win = d; post('set_window', { days: d }).catch(oops); drawControls(); draw(); } }, d === 1 ? '1 day' : `${d} days`)))
+          : h('span', { class: 'muted s14' }, `any time (all your ${view.status} jobs are listed)`)),
+      h('div', { class: 'row' }, h('label', { class: 'label', for: 'status' }, 'Status'),
+        select([...data.statuses, 'All'].map((x) => [x, x]), view.status, (x) => { view.status = x; view.show = 100; drawControls(); draw(); }, { id: 'status' })),
+      h('div', { class: 'row grow' }, h('label', { class: 'label', for: 'q' }, 'Search'), h('div', { class: 'grow' }, search)));
+  }
+  async function change(job, to) {
+    const from = job.status;
+    job.status = to;
+    try { await post('set_status', { key: job.key, status: to }); } catch (e) { job.status = from; oops(e); }
+    draw();
+    if (job.status === to && from !== to) toast(`${to}: ${job.title}`, 'Undo', () => change(job, from));
+  }
+  function draw() {
+    const all = matching(), main_ = all.filter((j) => !j.low), low = all.filter((j) => j.low);
+    const list = view.tab === 'l' ? low : main_;
+    fill(body,
+      tabs('Job lists', [['m', `Matches (${main_.length})`], ['l', `Low score (${low.length})`]], view.tab, (t) => { view.tab = t; view.show = 100; draw(); }),
+      view.tab === 'l' && h('p', { class: 'muted s14' }, 'These match your titles and location, but have few of your better-fit words. They aren\'t listed in your emails.'),
+      h('div', { class: 'scroll' }, list.length ? h('table', {},
+        h('thead', {}, h('tr', {}, ['Fit', 'Job', 'Location', 'First seen', 'Status'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', {}, list.slice(0, view.show).map((j) => h('tr', {},
+          h('td', {}, fit(j.label)),
+          h('td', { class: 'jobcell' }, h('div', { class: 'stack g4' }, h('a', { class: 'jobtitle', href: `#/job/${encodeURIComponent(j.key)}` }, j.title),
+            h('span', {}, [j.company, ...j.industries.slice(0, 2)].join(' · ')), h('span', { class: 'muted s13' }, j.reason), tags(j.tags))),
+          h('td', {}, j.locations.slice(0, 2).join('; ') + (j.locations.length > 2 ? ` and ${j.locations.length - 2} more` : '') || 'Not stated'),
+          h('td', { class: 'nowrap' }, when(j.seen)),
+          h('td', {}, select(data.statuses.map((x) => [x, x]), j.status, (x) => change(j, x), { 'aria-label': `Status for ${j.title}` }))))))
+        : h('div', { class: 'empty' }, data.jobs.length ? 'No jobs here. Try a longer time, another status, or clear the search.' : 'No jobs yet. They appear here after the first check.')),
+      list.length > view.show && h('button', { onclick: () => { view.show += 200; draw(); } }, `Show more (${list.length - view.show} left)`));
+  }
+  fill(main, ctx.banners(), h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, 'Jobs'), h('span', { class: 'muted s14' }, lastCheck(ctx.state), ' ', h('a', { href: '#/activity' }, 'Activity'))),
+    controls, body, h('p', { class: 'muted s13' }, 'Jobs you\'ve marked Saved, Applied or later stay under their status, even after the posting closes.'));
+  drawControls();
+  draw();
+}
+
+// ---- a job -----------------------------------------------------------------------------------
+function marked(text, words) {
+  const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\s-]+/g, '[\\s-]+')).sort((a, b) => b.length - a.length);
+  const years = '\\d{1,2}\\s*\\+?(?:\\s*(?:-|–|to)\\s*\\d{1,2}\\s*\\+?)?\\s*(?:years?|yrs?)\\b';
+  const re = new RegExp(`(${years})${escaped.length ? `|(?<![A-Za-z0-9])(?:${escaped.join('|')})(?![A-Za-z0-9])` : ''}`, 'gi');
+  const out = [];
+  let at = 0;
+  for (const m of text.matchAll(re)) {
+    out.push(text.slice(at, m.index), h('mark', { class: m[1] ? 'years' : '' }, m[0]));
+    at = m.index + m[0].length;
+  }
+  return [...out, text.slice(at)];
+}
+export async function job(main, ctx, key) {
+  const j = await get('job', { key });
+  ctx.title(j.title);
+  const status = h('div', { class: 'stack g12' }), saved = h('span', { class: 'muted s13', role: 'status' }, 'Saved as you type.');
+  async function pick(s) {
+    try { await post('set_status', { key, status: s }); Object.assign(j, await get('job', { key })); drawStatus(); } catch (e) { oops(e); }
+  }
+  function drawStatus() {
+    fill(status,
+      h('div', { class: 'pills', role: 'radiogroup', 'aria-label': 'Status' }, j.statuses.map((s) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(s === j.status), onclick: () => pick(s) }, s))),
+      h('span', { class: 'muted s13' }, 'Any status can be changed back. Saved instantly.'),
+      h('h3', {}, 'History'),
+      h('ol', { class: 'plain s14' }, [...j.history].reverse().map((x) => h('li', {}, `${x.status}: ${when(x.at)}`)), h('li', {}, `New: ${when(j.first_seen)}`)));
+  }
+  let timer, note = j.note;
+  const save = async () => {
+    clearTimeout(timer);
+    if (area.value === note) return;
+    const text = area.value;
+    try { saved.textContent = 'Saving…'; await post('set_note', { key, text }); note = text; saved.textContent = 'Saved.'; } catch (e) { saved.textContent = `Not saved: ${e.message}`; }
+  };
+  const area = h('textarea', { id: 'notes', rows: 4, value: j.note, placeholder: 'Recruiter name, interview date, anything to remember',
+    oninput: () => { clearTimeout(timer); saved.textContent = 'Typing…'; timer = setTimeout(save, 700); }, onblur: save });
+  ctx.leave(save);
+  drawStatus();
+  fill(main, h('a', { class: 's14', href: '#/jobs' }, '← All jobs'),
+    h('div', { class: 'stack' }, h('h1', { tabindex: -1 }, j.title),
+      h('span', {}, [j.company, ...j.industries, j.locations.join('; ')].filter(Boolean).join(' · ')),
+      h('span', { class: 'muted s14' }, `First seen ${when(j.seen)} · ${j.closed ? `Posting closed ${shortDay(j.closed)}` : 'Posting open'}`, j.posted ? ` · Posted ${/^\d{4}-\d\d-\d\d/.test(j.posted) ? shortDay(j.posted.slice(0, 10)) : j.posted}` : '', ' · ', outside(j.url, `View the posting on ${j.company}'s site`)),
+      tags(j.tags.filter((t) => !t.closed))),
+    h('div', { class: 'cols' },
+      h('section', { class: 'card main' }, h('div', { class: 'row between' }, h('h2', {}, 'Job description'), h('span', { class: 'muted s13' }, 'Saved when first seen. It stays here if the posting is taken down.')),
+        j.description ? h('div', { class: 'description' }, marked(j.description, j.words)) : h('p', { class: 'muted' }, 'No description is saved for this job. Open the posting to read it.')),
+      h('aside', {},
+        h('section', { class: 'card' }, h('h2', {}, 'Status'), status),
+        h('section', { class: 'card' }, h('label', { for: 'notes' }, h('h2', {}, 'Notes')), area, saved),
+        h('section', { class: 'card s14' }, h('h2', {}, `Why it matched · score ${Math.round(j.score * 10) / 10}`), h('div', {}, fit(j.label)),
+          h('ul', { class: 'points' }, j.why.map((w) => h('li', {}, w.charAt(0).toUpperCase() + w.slice(1))))))));
+}
+
+// ---- Companies -------------------------------------------------------------------------------
+const BOARDS = { workday: 'Workday', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', icims: 'iCIMS', smartrecruiters: 'SmartRecruiters', eightfold: 'Eightfold', avature: 'Avature', workable: 'Workable', jobvite: 'Jobvite' };
+export const boardName = (b) => !b ? 'Can\'t be read yet' : BOARDS[b] || (b.includes('custom') ? 'Own site' : b.charAt(0).toUpperCase() + b.slice(1));
+const HELP = { active: 'Checked on every run.', attention: 'Couldn\'t be checked for 3 days in a row. Listed in every email until fixed.',
+  excluded: 'You removed these. They aren\'t checked until you add them back.',
+  defunct: 'Couldn\'t be fixed. They\'re still tried without telling you. If one starts working, it moves back to Active.' };
+const cv = { tab: 'active', search: '', show: 60 };
+
+export async function companies(main, ctx) {
+  const data = await get('companies');
+  ctx.title('Companies');
+  const list = h('div', { class: 'stack g16' });
+  const reload = () => companies(main, ctx);
+  const act = async (args, message, undo) => {
+    await post('company_action', args);
+    if (message) toast(message, undo && 'Undo', undo && (async () => { try { await post('company_action', undo); await reload(); } catch (e) { oops(e); } }));
+    await reload();
+  };
+  async function editTags(c) {
+    let picked = new Set(c.industries);
+    const ok = await ask({ title: `Industries for ${c.name}`, yes: 'Save', body: h('div', { class: 'stack' }, data.industries.map((i) => {
+      const box = h('input', { type: 'checkbox', checked: picked.has(i), onchange: (e) => e.target.checked ? picked.add(i) : picked.delete(i) });
+      return h('label', { class: 'opt' }, box, i);
+    })) });
+    if (ok) await act({ action: 'tags', name: c.name, industries: [...picked] }, 'Saved. Scores are being updated.');
+  }
+  function actions(c, where) {
+    const b = (text, run, label) => button(text, run, { class: 'small', 'aria-label': `${label || text}: ${c.name}` });
+    if (where === 'excluded') return [b('Add back', () => act({ action: 'include', name: c.name }, `${c.name} is checked again.`))];
+    if (where === 'defunct') return [b('Add back', () => act({ action: 'include', name: c.name }, `${c.name} is checked again.`))];
+    const out = [];
+    if (c.board) out.push(b('Re-check', async () => {
+      const r = await post('recheck', { name: c.name });
+      toast(r.started ? `Re-reading ${c.name}'s careers page.` : 'A re-check is already running.');
+      ctx.refresh();
+    }));
+    out.push(b('Industry', () => editTags(c), 'Change industries'));
+    if (c.merged) out.push(b('Undo merge', () => act({ action: 'unmerge', name: c.merged, other: c.name }, 'They\'re separate again.')));
+    if (where === 'attention') out.push(b('Move to defunct', () => act({ action: 'defunct', name: c.name }, `${c.name} was moved to Defunct.`, { action: 'include', name: c.name })));
+    else if (c.added) out.push(b('Remove', () => act({ action: 'remove', name: c.name }, `${c.name} was removed.`)));
+    else out.push(b('Exclude', () => act({ action: 'exclude', name: c.name }, `${c.name} won't be checked.`, { action: 'include', name: c.name })));
+    return out;
+  }
+  function draw() {
+    const q = cv.search.trim().toLowerCase();
+    const found = (w) => data.lists[w].filter((c) => !q || c.name.toLowerCase().includes(q) || c.industries.join(' ').toLowerCase().includes(q));
+    const rows = found(cv.tab);
+    fill(list,
+      tabs('Company lists', [['active', 'Active'], ['attention', 'Needs attention'], ['excluded', 'Excluded'], ['defunct', 'Defunct']].map(([id, t]) => [id, `${t} (${data.lists[id].length})`]), cv.tab, (t) => { cv.tab = t; cv.show = 60; draw(); }),
+      h('p', { class: 'muted s14' }, HELP[cv.tab]),
+      h('div', { class: 'scroll' }, rows.length ? h('table', {},
+        h('thead', {}, h('tr', {}, ['Company', 'Industry', 'Job board', 'Last new job', 'Notes'].map((t) => h('th', { scope: 'col' }, t)), h('th', { scope: 'col' }, h('span', { class: 'hidden' }, 'Actions')))),
+        h('tbody', {}, rows.slice(0, cv.show).map((c) => h('tr', {}, h('td', {}, h('span', { class: 'b' }, outside(c.url, c.name))), h('td', {}, c.industries.join(', ')), h('td', {}, boardName(c.board)),
+          h('td', { class: 'nowrap' }, dayOnly(c.last_new)), h('td', {}, c.note), h('td', {}, h('div', { class: 'row' }, actions(c, cv.tab)))))))
+        : h('div', { class: 'empty' }, q ? 'No company matches that search.' : 'None.')),
+      rows.length > cv.show && h('button', { onclick: () => { cv.show += 200; draw(); } }, `Show more (${rows.length - cv.show} left)`));
+  }
+  const q = ctx.state.quiet, running = q.running;
+  const quietCard = h('section', { class: 'card' }, h('h2', {}, 'Check quiet companies now'),
+    h('p', { class: 's14' }, 'Re-reads every company with no new job in 14 days, in case it moved its job board. This already runs every week. Use it if jobs here don\'t match what you see on a company\'s own careers page.'),
+    running ? [h('p', { class: 's14', role: 'status' }, q.waiting ? 'Waiting for a running check to finish…' : q.total ? `Checking: ${q.done} of ${q.total} done` : 'Starting…'), bar(q.total ? q.done / q.total : 0, 'Check progress')]
+      : h('div', { class: 'row' }, button(data.quiet_due ? `Check ${plural(data.quiet_due, 'quiet company', 'quiet companies')}` : 'No quiet companies now', async () => {
+        await post('recheck', {}); await ctx.refreshState(); await reload();
+      }, { disabled: !data.quiet_due })),
+    !running && q.checked !== undefined && h('p', { class: 'muted s13' }, quietResult(q)),
+    !running && (q.error || q.stopped) && h('p', { class: 'muted s13' }, `The last re-check didn't finish${q.error ? `: ${q.error}` : ''}.`));
+  const input = h('input', { id: 'addco', type: 'text', placeholder: 'e.g. careers.example.com' });
+  const result = h('p', { class: 's14', role: 'status' });
+  const form = h('form', { class: 'row', onsubmit: async (e) => {
+    e.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true; result.textContent = 'Looking for its job board…';
+    try { const r = await post('company_action', { action: 'add', text: input.value }); result.textContent = r.message; if (r.status === 'added' || r.status === 'needs_reader') { toast(r.message); await reload(); } } catch (x) { result.textContent = x.message; }
+    go.disabled = false;
+  } }, h('div', { class: 'grow' }, input));
+  const go = h('button', { class: 'primary' }, 'Add');
+  form.append(go);
+  fill(main, h('h1', { tabindex: -1 }, 'Companies'),
+    h('p', { class: 'muted s14' }, `${plural(data.checked, 'job board')} checked, from US government H-1B records. Companies whose site can't be read automatically are on `, h('a', { href: '#/yourself' }, 'Check yourself'), '.'),
+    h('div', { class: 'cards' }, quietCard,
+      h('section', { class: 'card' }, h('h2', {}, 'Add a company'), h('p', { class: 's14' }, 'For a company that isn\'t in the government records. Job Alert finds its job board for you.'),
+        h('label', { class: 'label', for: 'addco' }, 'Company name or careers page address'), form, result)),
+    data.need_reader.length > 0 && h('section', { class: 'card' }, h('h2', {}, data.need_reader.length === 1 ? '1 company needs its own reader' : `${data.need_reader.length} companies need their own reader`),
+      h('p', { class: 's14' }, `${data.need_reader.join(', ')}: Job Alert can't read the jobs page yet. Copy this prompt into Claude. It explains how to build the reader. Until then, the company is on your Check yourself page.`),
+      h('div', { class: 'row' }, button('Copy prompt for Claude', async (b) => { await copy((await get('reader_prompt')).prompt); b.textContent = 'Copied. Paste it into Claude'; }),
+        data.need_reader.map((n) => button(`Remove ${n}`, () => act({ action: 'remove', name: n }, `${n} was removed.`))))),
+    data.suggestions.length > 0 && h('details', { class: 'card' }, h('summary', { class: 'b' }, `Possibly the same company (${data.suggestions.length})`),
+      h('div', { class: 'stack g12' }, data.suggestions.map((s) => h('div', { class: 'row between' }, h('span', { class: 's14' }, `"${s.keep}" and "${s.other}" both use ${s.website}.`),
+        h('span', { class: 'row' }, button('Merge', () => act({ action: 'merge', name: s.keep, other: s.other }, 'Merged.', { action: 'unmerge', name: s.keep, other: s.other }), { class: 'small' }),
+          button('Keep separate', () => act({ action: 'separate', name: s.keep, other: s.other }), { class: 'small' })))),
+        h('p', { class: 'muted s13' }, 'Merged companies show under one name. A merge can be undone.'))),
+    h('div', { class: 'row' }, h('label', { class: 'label', for: 'cq' }, 'Search'), h('input', { id: 'cq', type: 'search', value: cv.search, placeholder: 'Company or industry', oninput: (e) => { cv.search = e.target.value; cv.show = 60; draw(); } })),
+    list);
+  draw();
+}
+function quietResult(q) {
+  if (q.names?.length === 1) {
+    const n = q.names[0];
+    return q.moved?.[n] ? `${n} moved to a new job board. Job Alert now reads that one.` : q.needs_reader?.includes(n) ? `${n}: no readable job board found on its careers page.`
+      : q.skipped?.includes(n) ? `${n} asked Job Alert to slow down, so it's tried again later.` : `${n} was re-checked. Nothing has changed.`;
+  }
+  return `Last re-check (${when(q.at)}): ${plural(q.checked, 'company', 'companies')}, ${Object.keys(q.moved || {}).length} moved to a new board, ${q.needs_reader?.length || 0} with no readable board.`;
+}
+
+// ---- Check yourself --------------------------------------------------------------------------
+const yv = { show: 'due', search: '' };
+export async function yourself(main, ctx) {
+  const data = await get('check_yourself');
+  ctx.title('Check yourself');
+  const list = h('div', { class: 'stack g16' });
+  async function mark(c, done) {
+    await post('company_action', { action: done ? 'checked' : 'unchecked', name: c.name });
+    Object.assign(c, done ? { checked: new Date().toLocaleDateString('en-CA'), due: false } : { checked: '', due: true });
+    draw(); ctx.refreshState();
+    if (done) toast(`${c.name} is checked.`, 'Undo', () => mark(c, false).catch(oops));
+  }
+  function draw() {
+    const q = yv.search.trim().toLowerCase();
+    const match = data.companies.filter((c) => !q || c.name.toLowerCase().includes(q));
+    const due = match.filter((c) => c.due), rows = yv.show === 'due' ? due : match;
+    fill(list, tabs('Lists', [['due', `Due (${due.length})`], ['all', `All (${match.length})`]], yv.show, (t) => { yv.show = t; draw(); }),
+      h('div', { class: 'scroll' }, rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Company', 'Why Job Alert can\'t', 'Design jobs sponsored (3 years)', 'Last checked'].map((t) => h('th', { scope: 'col' }, t)), h('th', { scope: 'col' }, h('span', { class: 'hidden' }, 'Actions')))),
+        h('tbody', {}, rows.map((c) => h('tr', {}, h('td', {}, h('div', { class: 'stack g4' }, h('span', { class: 'b' }, outside(c.link, c.name)), c.label && h('span', { class: 'muted s13' }, c.label), h('span', { class: 'muted s13' }, c.industries.join(', ')))),
+          h('td', {}, c.reason), h('td', {}, c.design ? String(c.design) : '—'), h('td', { class: 'nowrap' }, c.checked ? dayOnly(c.checked) : 'Never', c.due ? '' : ' ✓'),
+          h('td', {}, h('div', { class: 'row' }, button('Checked today', () => mark(c, true), { class: 'small', 'aria-label': `Checked today: ${c.name}` }),
+            button('Exclude', async () => { await post('company_action', { action: 'exclude', name: c.name }); data.companies = data.companies.filter((x) => x !== c); draw(); toast(`${c.name} won't be listed.`, 'Undo', async () => { try { await post('company_action', { action: 'include', name: c.name }); await yourself(main, ctx); } catch (e) { oops(e); } }); }, { class: 'small', 'aria-label': `Exclude: ${c.name}` })))))))
+        : h('div', { class: 'empty' }, yv.show === 'due' ? 'All done for now.' : 'No companies.')));
+  }
+  fill(main, h('h1', { tabindex: -1 }, 'Check yourself'),
+    h('p', { class: 's14' }, `Job Alert can't read these companies' job pages. Open each one yourself and press "Checked today". It comes back after ${plural(data.due_days, 'day')}.`),
+    data.industries.length > 0 && h('p', { class: 'muted s13' }, `Only companies in your industries are listed: ${data.industries.join(', ')}.`),
+    h('div', { class: 'row' }, h('label', { class: 'label', for: 'yq' }, 'Search'), h('input', { id: 'yq', type: 'search', value: yv.search, oninput: (e) => { yv.search = e.target.value; draw(); } })), list);
+  draw();
+}
+
+// ---- Activity --------------------------------------------------------------------------------
+const RESULT = { offline: 'No internet connection. Not counted against any company', paused: 'Paused', connection_failure: 'The internet connection kept failing. Not counted against any company' };
+function result(r) {
+  if (r.status !== 'ok') return RESULT[r.status] || r.status;
+  const bits = [];
+  if (r.skipped) bits.push(`${r.skipped} skipped (too many requests; tried next time)`);
+  if (r.failed) bits.push(`${r.failed} failed${r.failed_names?.length ? `: ${r.failed_names.slice(0, 3).join(', ')}` : ''}`);
+  return `${bits.length ? bits.join('. ') : 'OK'}${r.emailed ? '. Emailed' : r.new ? '' : '. Nothing new'}`;
+}
+export async function activity(main, ctx) {
+  const data = await get('activity'), s = ctx.state;
+  ctx.title('Activity');
+  const ok = (w) => data.runs.find((r) => r.where === w && r.status === 'ok'), mine = ok('laptop'), cloud = ok('cloud');
+  const card = (k, v, d) => h('section', { class: 'card' }, h('span', { class: 'muted s13' }, k), h('span', { class: 'big' }, v), h('span', { class: 's14' }, d));
+  const usage = h('div', { class: 'stack' }, h('div', {}, button('Check this month\'s use', async () => {
+    const m = await get('minutes'), pct = Math.round(100 * m.used / m.free);
+    fill(usage, h('p', {}, h('span', { class: 'b' }, `${Math.round(m.used)} of ${m.free.toLocaleString('en-US')} `), `free minutes used this month by Job Alert (${pct}%). Resets ${shortDay(m.resets)}.`), bar(Math.min(1, m.used / m.free), 'Minutes used'));
+  })));
+  fill(main, h('h1', { tabindex: -1 }, 'Activity'),
+    s.check.running && h('section', { class: 'card' }, h('h2', {}, 'Checking now'), h('p', { class: 's14', role: 'status' }, s.check.total ? `${s.check.done} of ${s.check.total} companies` : 'Starting…'), bar(s.check.total ? s.check.done / s.check.total : 0, 'Check progress')),
+    h('div', { class: 'cards' },
+      card('Last check · this computer', mine ? when(mine.at) : 'None yet', mine ? `${plural(mine.checked, 'company', 'companies')}, ${plural(mine.new, 'new job')}${mine.emailed ? ', emailed' : ''}.` : ''),
+      data.storage === 'github' && card('Last cloud check', cloud ? when(cloud.at) : 'None yet', cloud ? `${plural(cloud.checked, 'company', 'companies')}, ${plural(cloud.new, 'new job')}${cloud.skipped ? `. ${cloud.skipped} skipped because they block cloud checks; this computer checks those` : ''}.` : 'Runs once a night if this computer hasn\'t checked for 12 hours.'),
+      card('Next check', data.paused ? 'Paused' : s.check.running ? 'Running now' : cap(nextCheck({ ...s, last_laptop: data.last_laptop })), data.paused ? 'Resume in Settings.' : `${data.hours === 1 ? 'Every hour' : `Every ${data.hours} hours`} while this computer is on. Change it in Settings.`)),
+    data.storage === 'github' && h('section', { class: 'card' }, h('h2', {}, 'GitHub\'s free cloud minutes'), h('p', { class: 's14' }, 'The cloud check and the emails use GitHub\'s free monthly minutes. Job Alert uses a small share. You\'re warned if less than 10% is left.'), usage),
+    h('h2', {}, 'Recent checks'),
+    h('div', { class: 'scroll' }, data.runs.length ? h('table', {}, h('thead', {}, h('tr', {}, ['When', 'Where', 'Companies checked', 'New jobs', 'Result'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', {}, data.runs.map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(r.at)), h('td', {}, r.where === 'cloud' ? 'GitHub cloud' : 'Computer'), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r)))))) : h('div', { class: 'empty' }, 'No checks yet.')));
+}
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);

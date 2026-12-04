@@ -1,7 +1,10 @@
 """Reading and writing the data folder's files safely."""
+import fcntl
 import json
 import os
 import tempfile
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -28,11 +31,41 @@ def to_json(obj):
     return json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
 
 
+_held = threading.local()
+
+
+@contextmanager
+def data_lock(root):
+    """Hold the data folder for a moment, across processes: read-change-write edits and the part of
+    a sync that rewrites files take turns. The same thread may take it again inside."""
+    root = Path(root).resolve()
+    depth = getattr(_held, "depth", None) or {}
+    _held.depth = depth
+    if depth.get(root):
+        depth[root] += 1
+        try:
+            yield
+        finally:
+            depth[root] -= 1
+        return
+    root.parent.mkdir(parents=True, exist_ok=True)
+    with open(root.parent / f".{root.name}.lock", "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        depth[root] = 1
+        try:
+            yield
+        finally:
+            depth[root] = 0
+
+
 class JsonFiles:
     """JSON files under one folder, addressed by relative path."""
 
     def __init__(self, root):
         self.root = Path(root)
+
+    def lock(self):
+        return data_lock(self.root)
 
     def read(self, rel, default):
         p = self.root / rel

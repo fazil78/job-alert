@@ -7,12 +7,15 @@ Flow:
        descriptions, filter, score, store -> update company health -> record the run.
 """
 import dataclasses
+import hashlib
+import json
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
 from ..core import filtering, health, lifecycle, scoring
 from ..core.health import FAILED, OK, SKIPPED, CompanyHealth
+from ..domain.configs import to_dict
 from ..domain.errors import RateLimited
 from ..domain.keys import job_key
 from ..domain.timeutil import now_iso
@@ -62,6 +65,11 @@ class _Fetched:
     candidates: list = field(default_factory=list)      # new jobs whose title matched, with descriptions
 
 
+def filters_mark(config):
+    """A short fingerprint of the filter settings: a job judged under other settings is judged again."""
+    return hashlib.sha256(json.dumps(to_dict(config), sort_keys=True).encode()).hexdigest()[:8]
+
+
 def _fetch_company(company, titles, store, source, filter_config, at, refused=None, checked_before=False):
     """Network work for one company (runs in a worker thread): fetch, reconcile, describe.
     refused: a set of shared platforms that already refused this run (None: never give up early)."""
@@ -78,9 +86,12 @@ def _fetch_company(company, titles, store, source, filter_config, at, refused=No
     except Exception as e:   # one company failing never stops the run (NFR4)
         return _Fetched(company, FAILED, f"{type(e).__name__}: {e}"[:200])
     rec = lifecycle.reconcile(stored, jobs, at, checked_before)
+    mark = filters_mark(filter_config)
     new = set(rec.new)
+    again = {jid for jid, r in stored.items() if not r.get("matched") and not r.get("hidden_reason")
+             and r.get("judged", mark) != mark}
     candidates = []
-    for job in filtering.title_matches([j for j in jobs if j.job_id in new], filter_config):
+    for job in filtering.title_matches([j for j in jobs if j.job_id in new | again], filter_config):
         if len(job.description) < SUMMARY_CHARS:
             try:
                 full = source.description(company, job)
@@ -97,6 +108,10 @@ def _record_company(store, settings, fetched, at, statuses):
     company, rec = fetched.company, fetched.reconciliation
     filtered = filtering.apply(fetched.candidates, settings.filters)
     scored = scoring.rank(filtered, settings.scoring, lambda _: company.industries)
+    mark, again = filters_mark(settings.filters), set(rec.records) - set(rec.new)
+    for r in rec.records.values():
+        if not r.get("matched"):
+            r["judged"] = mark
     others = {jid: r for jid, r in rec.records.items() if jid not in rec.new}
     for s in scored:
         job, f = s.job, s.filtered
@@ -107,6 +122,9 @@ def _record_company(store, settings, fetched, at, statuses):
             score=s.score, low_score=s.low, score_why=s.explain(),          # the job's details
             tags=list(f.tags), rank_lower=f.rank_lower, filter_reasons=list(f.reasons),
             repost_hint=hint, shown_because_new_company=rec.first_fetch)
+        rec.records[job.job_id].pop("judged", None)
+        if job.job_id in again:
+            rec.records[job.job_id]["matched_at"] = at     # an old posting the person's new settings let in
         if job.description:
             store.descriptions.save(company.name, job.job_id, job.description)
     store.jobs.save(company.name, rec.records)

@@ -17,6 +17,16 @@ def any_word_in(title, query):
     return not query or any(w in t for w in query.lower().split())
 
 
+_BLOCK_END = re.compile(r"(?i)<br\b[^>]*>|</(?:p|div|li|ul|ol|h[1-6]|tr|section)>")
+
+
 def strip_html(html):
     """HTML -> plain text on one line."""
-    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", unescape(html or "")))).strip()
+    return " ".join(description_text(html).split())
+
+
+def description_text(html):
+    """HTML -> plain text, with a line break after each paragraph, heading and list item."""
+    text = re.sub(r"\s+", " ", unescape(html or ""))
+    text = unescape(re.sub(r"<[^>]+>", " ", _BLOCK_END.sub("\n", text)))
+    return "\n".join(line for line in (" ".join(x.split()) for x in text.split("\n")) if line)

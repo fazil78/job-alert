@@ -6,7 +6,7 @@ Source: https://{slug}.bamboohr.com/careers/list
 from ..details import details
 from ..registry import reader
 from ..text import any_word_in
-from ..text import strip_html
+from ..text import description_text
 from ... import http
 from ....domain import Job
 
@@ -26,4 +26,4 @@ def read(cfg, query, company=""):
 @details("bamboohr")
 def fetch_details(cfg, job):
     d = http.get(f"https://{cfg['slug']}.bamboohr.com/careers/{job.job_id}/detail").json()
-    return strip_html(((d.get("result") or {}).get("jobOpening") or {}).get("description"))
+    return description_text(((d.get("result") or {}).get("jobOpening") or {}).get("description"))

@@ -9,7 +9,7 @@ import time
 from .. import limits
 from ..details import details
 from ..registry import reader
-from ..text import strip_html
+from ..text import description_text
 from ... import http
 from ....domain import Job
 
@@ -53,4 +53,4 @@ def fetch_details(config, job):
     site, _, path = rest.partition("/")
     tenant = base.split("//", 1)[1].split(".", 1)[0]
     d = http.get(f"{base}/wday/cxs/{tenant}/{site}/{path}").json()
-    return strip_html((d.get("jobPostingInfo") or {}).get("jobDescription", ""))
+    return description_text((d.get("jobPostingInfo") or {}).get("jobDescription", ""))

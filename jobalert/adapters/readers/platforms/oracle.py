@@ -9,7 +9,7 @@ import time
 from .. import limits
 from ..details import details
 from ..registry import reader
-from ..text import strip_html
+from ..text import description_text
 from ... import http
 from ....domain import Job
 
@@ -44,5 +44,5 @@ def fetch_details(cfg, job):
     d = http.get(f"https://{cfg['host']}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails",
                  params={"onlyData": "true", "expand": "all", "finder": finder}).json()
     item = (d.get("items") or [{}])[0]
-    return "\n".join(strip_html(item.get(k)) for k in
+    return "\n".join(description_text(item.get(k)) for k in
                      ("ExternalDescriptionStr", "ExternalResponsibilitiesStr", "ExternalQualificationsStr"))

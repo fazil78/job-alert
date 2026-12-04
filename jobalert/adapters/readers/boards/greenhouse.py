@@ -6,7 +6,7 @@ Description: https://boards-api.greenhouse.io/v1/boards/{slug}/jobs/{id}, fetche
 """
 from ..details import details
 from ..registry import reader
-from ..text import all_words_in, strip_html
+from ..text import all_words_in, description_text
 from ... import http
 from ....domain import Job
 
@@ -24,4 +24,4 @@ def read(slug, query, company=""):
 
 @details("greenhouse")
 def fetch_details(slug, job):
-    return strip_html(http.get(f"{API}/{slug}/jobs/{job.job_id}").json().get("content"))
+    return description_text(http.get(f"{API}/{slug}/jobs/{job.job_id}").json().get("content"))

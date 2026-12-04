@@ -6,7 +6,7 @@ Source: https://apply.workable.com/api/v1/widget/accounts/{slug} (the search API
 from ..details import details
 from ..registry import reader
 from ..text import any_word_in
-from ..text import strip_html
+from ..text import description_text
 from ... import http
 from ....domain import Job
 
@@ -28,4 +28,4 @@ def read(cfg, query, company=""):
 @details("workable")
 def fetch_details(cfg, job):
     d = http.get(f"https://apply.workable.com/api/v2/accounts/{cfg['slug']}/jobs/{job.job_id}").json()
-    return "\n".join(strip_html(d.get(k)) for k in ("description", "requirements", "benefits"))
+    return "\n".join(description_text(d.get(k)) for k in ("description", "requirements", "benefits"))

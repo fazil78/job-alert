@@ -53,6 +53,11 @@ def already_sent(repo, alert_id):
     return False
 
 
+def test_body(alert, owner):
+    return (f"@{owner} This is a test from Job Alert. If it reached your email, alerts are working.\n\n"
+            f"<!-- job-alert-id: {alert['id']} -->")
+
+
 def issue_body(alert, owner):
     lines = [f"@{owner} Job Alert found **{alert['new_count']} new matching job"
              f"{'s' if alert['new_count'] != 1 else ''}**"
@@ -89,7 +94,10 @@ def main(args):
         n = alert["new_count"]
         title = f"{n} new job match{'es' if n != 1 else ''} — {alert['at'][:10]}" if n else \
             f"{alert['low_score_count']} new low-score jobs — {alert['at'][:10]}"
-        api("POST", f"/repos/{repo}/issues", {"title": title, "body": issue_body(alert, owner), "labels": [LABEL]})
+        body = issue_body(alert, owner)
+        if alert.get("test"):
+            title, body = "Job Alert: test notification", test_body(alert, owner)
+        api("POST", f"/repos/{repo}/issues", {"title": title, "body": body, "labels": [LABEL]})
         print(f"{alert['id']}: issue created")
 
 

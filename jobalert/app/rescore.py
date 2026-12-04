@@ -26,7 +26,7 @@ def rescore(store, industries_of=lambda company: (), progress=None, now=None):
         recent = [FilteredJob(stored_job(store, company, jid, rec), rank_lower=rec.get("rank_lower", False),
                               reasons=list(rec.get("filter_reasons", [])))
                   for jid, rec in store.jobs.of_company(company).items()
-                  if rec.get("matched") and parse_iso(rec["first_seen"]) >= since]
+                  if rec.get("matched") and parse_iso(rec.get("matched_at") or rec["first_seen"]) >= since]
         scored = scoring.rank(recent, settings.scoring, industries_of)
         if scored:
             store.jobs.update(company, {s.job.job_id: {"fit_label": s.label, "fit_reason": s.reason,

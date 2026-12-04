@@ -40,8 +40,8 @@ class GitRemote:
                        GIT_CONFIG_VALUE_0=f"Authorization: Basic {basic}")
         return env
 
-    def _git(self, *args, check=True, binary=False):
-        r = subprocess.run(["git", *args], cwd=self.folder, env=self._env(), capture_output=True,
+    def _git(self, *args, check=True, binary=False, env=None):
+        r = subprocess.run(["git", *args], cwd=self.folder, env={**self._env(), **(env or {})}, capture_output=True,
                            text=not binary, timeout=120)
         if check and r.returncode != 0:
             err = r.stderr if not binary else r.stderr.decode("utf-8", "replace")
@@ -137,6 +137,12 @@ class GitRemote:
         return PushResult("failed", r.stderr.strip()[:200])
 
     # ---- history (restore) ---------------------------------------------------------------
+    def saved_times(self, limit=60):
+        """When the data was saved, newest first (ISO times, UTC)."""
+        r = self._git("log", f"-{limit}", "--date=format-local:%Y-%m-%dT%H:%M:%SZ", "--format=%cd", check=False,
+                      env={"TZ": "UTC"})
+        return list(dict.fromkeys(r.stdout.split()))
+
     def commit_before(self, when):
         """The last commit made at or before `when` (ISO time), or None."""
         r = self._git("rev-list", "-1", f"--before={when}", "HEAD", check=False)

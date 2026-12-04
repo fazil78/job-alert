@@ -25,6 +25,14 @@ def alert_from_report(report: RunReport):
     }
 
 
+def test_alert(store, at):
+    """An alert whose email only says that alerts are working (setup and Settings)."""
+    alert = {"id": f"{at.replace('-', '').replace(':', '')}-test", "at": at, "where": "test", "test": True,
+             "new_count": 0, "low_score_count": 0, "top": [], "broken": [], "skipped_in_cloud": []}
+    store.alerts.save(alert)
+    return alert
+
+
 def record_alert(store, report):
     """Save the alert (if any) and drop old ones. Returns the alert or None."""
     alert = alert_from_report(report)

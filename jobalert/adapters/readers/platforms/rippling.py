@@ -6,7 +6,7 @@ Source: https://api.rippling.com/platform/api/ats/v1/board/{slug}/jobs
 from ..details import details
 from ..registry import reader
 from ..text import any_word_in
-from ..text import strip_html
+from ..text import description_text
 from ... import http
 from ....domain import Job
 
@@ -26,4 +26,4 @@ def fetch_details(cfg, job):
     desc = d.get("description")
     if isinstance(desc, dict):        # {"company": ..., "role": ...}
         desc = " ".join(str(v) for v in desc.values())
-    return strip_html(desc)
+    return description_text(desc)

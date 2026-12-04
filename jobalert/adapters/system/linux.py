@@ -1,6 +1,6 @@
 """Linux: systemd user units and an app-menu entry.
 
-job-alert-check.timer    every 2 hours (Persistent: a missed time runs once after boot or wake)
+job-alert-check.timer    every hour (Persistent: a missed time runs once after boot or wake)
 job-alert-check.path     when the pending file changes, or the network changes (resolv.conf)
 job-alert-server.socket  systemd holds the port and starts the web server on the first visit
 """
@@ -24,8 +24,8 @@ class LinuxManager:
         return {
             "job-alert-check.service": f"[Unit]\nDescription=Job Alert check\n\n[Service]\nType=oneshot\n"
                                        f"ExecStart={run} tick {base}\n{log('check.log')}",
-            "job-alert-check.timer": "[Unit]\nDescription=Job Alert every 2 hours\n\n[Timer]\n"
-                                     "OnCalendar=0/2:00\nRandomizedDelaySec=60\nPersistent=true\n\n"
+            "job-alert-check.timer": "[Unit]\nDescription=Job Alert every hour\n\n[Timer]\n"
+                                     "OnCalendar=hourly\nRandomizedDelaySec=60\nPersistent=true\n\n"
                                      "[Install]\nWantedBy=timers.target\n",
             "job-alert-check.path": f"[Unit]\nDescription=Job Alert changes\n\n[Path]\nPathChanged={i.pending}\n"
                                     "PathChanged=/etc/resolv.conf\n\n[Install]\nWantedBy=default.target\n",

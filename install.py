@@ -49,6 +49,8 @@ def install(base):
         subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade",
                         "--force-reinstall", "--no-deps", tmp], check=True)
         subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", f"{tmp}[keychain]"], check=True)
+    shutil.rmtree(base / "template", ignore_errors=True)
+    shutil.copytree(HERE / "template", base / "template", ignore=shutil.ignore_patterns("__pycache__"))
     step("Preparing it to start quickly")
     subprocess.run([python, "-m", "compileall", "-q", str(venv / "lib")], capture_output=True)
     subprocess.run([python, "-c", "import jobalert.app.local, jobalert.web.server"], check=True, cwd=str(base))

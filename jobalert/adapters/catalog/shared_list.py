@@ -15,6 +15,15 @@ class SharedListCatalog:
     def __init__(self, path=DEFAULT_PATH):
         self._path = Path(path)
 
+    def rows(self):
+        """Every company on the list as it is in the file, readable or not."""
+        with open(self._path, newline="", encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+
+    def design_sponsors(self):
+        """Names of companies that sponsored roles in the person's field (design)."""
+        return {r["company"] for r in self.rows() if int(r["design_filings_3y"] or 0) > 0}
+
     def companies(self):
         """Every company with a working reader, in list order (best known first)."""
         with open(self._path, newline="", encoding="utf-8") as f:

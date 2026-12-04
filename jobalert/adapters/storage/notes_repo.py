@@ -15,9 +15,10 @@ class NotesRepo:
         return self.all().get(key, {}).get("text", "")
 
     def set(self, key, text, at=None):
-        records = self.all()
-        records[key] = {"text": text, "at": at or now_iso()}
-        self._files.write(FILE, records)
+        with self._files.lock():
+            records = self.all()
+            records[key] = {"text": text, "at": at or now_iso()}
+            self._files.write(FILE, records)
 
     def replace_all(self, records):
         self._files.write(FILE, records)
