@@ -20,6 +20,14 @@ def any_word_in(title, query):
 _BLOCK_END = re.compile(r"(?i)<br\b[^>]*>|</(?:p|div|li|ul|ol|h[1-6]|tr|section)>")
 
 
+_TAG = re.compile(r"(?i)</?(?:p|div|span|br|ul|ol|li|b|i|u|em|strong|h[1-6]|a|table|tr|td|section|font)(?:\s[^<>]*)?/?>")
+
+
+def plain(text):
+    """A description some site sent with HTML in it, as plain text. Other text is left alone."""
+    return description_text(text) if _TAG.search(text or "") else text
+
+
 def strip_html(html):
     """HTML -> plain text on one line."""
     return " ".join(description_text(html).split())

@@ -12,4 +12,4 @@ Dependencies point inward: app -> adapters/ports -> core -> domain. The core nev
 imports adapters or app.
 """
 
-__version__ = "0.2.1"
+__version__ = "0.2.2"

@@ -3,9 +3,23 @@ rules or settings don't stay in the list.
 
 A job the person has touched (a status or a note) always stays. A job hidden here comes back
 if the filters later accept it."""
+from ..adapters.readers.text import plain
 from ..core import filtering
 from ..domain.keys import job_key
-from .rescore import stored_job
+from .rescore import rescore, stored_job
+
+
+def tidy(store, industries_of=lambda company: ()):
+    """Bring jobs stored by older versions up to date: plain-text descriptions, and a fit label for
+    each. Returns (descriptions cleaned, jobs labelled)."""
+    cleaned = 0
+    for company, jid, rec in store.jobs.all():
+        if rec.get("matched"):
+            text = store.descriptions.get(company, jid)
+            if plain(text) != text:
+                store.descriptions.save(company, jid, plain(text))
+                cleaned += 1
+    return cleaned, rescore(store, industries_of, only_unlabelled=True)
 
 
 def refilter(store):

@@ -14,7 +14,7 @@ from ..domain.timeutil import now_iso, parse_iso
 from . import companies
 from .bootstrap import build
 from .quiet_check import quiet_check
-from .refilter import refilter
+from .refilter import refilter, tidy
 from .rescore import rescore
 
 WAITING = timedelta(minutes=3)       # asked for a check, and the schedule never started it
@@ -78,6 +78,7 @@ def start(install, kind, *args):
 
 
 def _rescore(install, services, names):
+    tidy(services.store, companies.industries_of(services.store, services.catalog))
     hidden, returned = refilter(services.store)
     n = rescore(services.store, companies.industries_of(services.store, services.catalog),
                 progress=lambda d, t: report(install, "rescore", d, t) if d % 25 == 0 else None)

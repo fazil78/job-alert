@@ -11,12 +11,13 @@ def stored_job(store, company, job_id, rec):
                rec.get("posted", ""), store.descriptions.get(company, job_id), rec.get("requisition_id", ""))
 
 
-def rescore(store, industries_of=lambda company: (), progress=None, now=None):
+def rescore(store, industries_of=lambda company: (), progress=None, now=None, only_unlabelled=False):
     """Re-score matched jobs first seen within the user's window and save the scores.
 
     store            a Store (jobalert.adapters.storage) or anything with the same ports
     industries_of    company name -> its industry tags
     progress         called as progress(done, total) after each company (the app's progress bar)
+    only_unlabelled  only the jobs that have no fit label yet (stored by an old version), however old
     Returns the number of jobs re-scored."""
     settings = store.settings.get()
     since = parse_iso(now or now_iso()) - timedelta(days=settings.app.window_days)
@@ -26,7 +27,9 @@ def rescore(store, industries_of=lambda company: (), progress=None, now=None):
         recent = [FilteredJob(stored_job(store, company, jid, rec), rank_lower=rec.get("rank_lower", False),
                               reasons=list(rec.get("filter_reasons", [])))
                   for jid, rec in store.jobs.of_company(company).items()
-                  if rec.get("matched") and parse_iso(rec.get("matched_at") or rec["first_seen"]) >= since]
+                  if rec.get("matched") and (
+                      not rec.get("fit_label") if only_unlabelled
+                      else parse_iso(rec.get("matched_at") or rec["first_seen"]) >= since)]
         scored = scoring.rank(recent, settings.scoring, industries_of)
         if scored:
             store.jobs.update(company, {s.job.job_id: {"fit_label": s.label, "fit_reason": s.reason,

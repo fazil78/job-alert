@@ -19,9 +19,9 @@ from ..domain.configs import to_dict
 from ..domain.errors import RateLimited
 from ..domain.keys import job_key
 from ..domain.timeutil import now_iso
-from .companies import companies_to_check
+from .companies import companies_to_check, industries_of
 from .quiet_check import quiet_check
-from .refilter import refilter
+from .refilter import refilter, tidy
 
 WORKERS = 8
 SHARED_HOSTS = {"workday"}     # sources where one refusal means the whole platform is refusing this computer
@@ -148,6 +148,7 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
         report.status = "offline"      # the user's connection: no company's failure count changes
         return _finish(store, report)
 
+    tidy(store, industries_of(store, catalog))
     refilter(store)                    # an update may have changed the rules since these were stored
     companies = companies_to_check(store, catalog)[:limit]
     titles = list(settings.filters.titles)
