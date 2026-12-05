@@ -1,5 +1,5 @@
 // The everyday screens: Jobs, a job's details, Companies, Check yourself, Activity.
-import { h, fill, get, post, when, dayOnly, shortDay, plural, toast, oops, button, ask, banner, bar, outside, tabs, select, copy, newId } from './lib.js';
+import { h, fill, get, post, when, dayOnly, shortDay, plural, toast, oops, button, ask, banner, bar, outside, tabs, select, copy, newId, sortHead, sortRows } from './lib.js';
 
 // ---- Check now: the button, and what became of it
 export function checkNow(ctx) {
@@ -13,14 +13,14 @@ export function checkEnded(before, s) {
   if (c.stopped && before.waiting) return 'The check didn\'t start. Try again, or restart your computer.';
   if (c.stopped) return 'The check stopped before it finished. The next one starts by itself.';
   if (!c.asked) return '';
-  if (c.reason) return /reach/.test(c.reason) ? 'GitHub couldn\'t be reached, so no check ran. Are you online?' : c.reason === 'paused' ? 'Job Alert is paused.' : 'Another computer just checked, so this one didn\'t.';
+  if (c.reason) return /reach/.test(c.reason) ? 'GitHub couldn\'t be reached, so no check ran. Are you online?' : c.reason === 'paused' ? 'Job Alert is paused.' : 'Another computer started a check, so this one didn\'t. Its new jobs will show here when it\'s done.';
   if (s.try?.status === 'offline') return 'This computer is offline, so no check ran.';
   if (s.try && s.try.status !== 'ok') return 'The internet connection kept failing, so the check didn\'t finish.';
   return s.last ? `Check finished: ${plural(s.last.new, 'new job')}.` : '';
 }
 
 // ---- Jobs ------------------------------------------------------------------------------------
-const view = { status: 'New', search: '', tab: 'm', show: 100 };
+const view = { status: 'New', search: '', tab: 'm', show: 100, sort: { by: '', dir: 'asc' } };
 const FIT = { 'Strong fit': 'strong', 'Good fit': 'good' };
 export const fit = (label) => h('span', { class: `fit ${FIT[label] || ''}` }, label || '—');
 const tagText = (t) => t.reposted ? `Reposted on ${shortDay(t.reposted)}` : t.closed ? `Closed on ${shortDay(t.closed)}` : t.text;
@@ -72,16 +72,24 @@ export async function jobs(main, ctx) {
   }
   function draw() {
     const all = matching(), main_ = all.filter((j) => !j.low), low = all.filter((j) => j.low);
-    const list = view.tab === 'l' ? low : main_;
+    const cols = [
+      { label: 'Fit', key: (j) => j.score, first: 'desc', descText: 'best first', ascText: 'lowest first' },
+      { label: 'Job', key: (j) => j.title },
+      { label: 'Company', key: (j) => j.company },
+      { label: 'Location', key: (j) => j.locations.filter(Boolean)[0] || '' },
+      { label: 'First seen', key: (j) => j.seen, first: 'desc', descText: 'newest first', ascText: 'oldest first' },
+      { label: 'Status', key: (j) => data.statuses.indexOf(j.status), ascText: 'in list order', descText: 'in reverse order' }];
+    const list = sortRows(view.tab === 'l' ? low : main_, cols, view.sort);
     fill(body,
       tabs('Job lists', [['m', `Matches (${main_.length})`], ['l', `Low score (${low.length})`]], view.tab, (t) => { view.tab = t; view.show = 100; draw(); }),
       view.tab === 'l' && h('p', { class: 'muted s14' }, 'These match your titles and location, but have few of your better-fit words. They aren\'t listed in your emails.'),
       h('div', { class: 'scroll' }, list.length ? h('table', {},
-        h('thead', {}, h('tr', {}, ['Fit', 'Job', 'Location', 'First seen', 'Status'].map((t) => h('th', { scope: 'col' }, t)))),
+        sortHead(cols, view.sort, draw),
         h('tbody', {}, list.slice(0, view.show).map((j) => h('tr', {},
           h('td', {}, fit(j.label)),
           h('td', { class: 'jobcell' }, h('div', { class: 'stack g4' }, h('a', { class: 'jobtitle', href: `#/job/${encodeURIComponent(j.key)}` }, j.title),
-            h('span', {}, [j.company, ...j.industries.slice(0, 2)].join(' · ')), h('span', { class: 'muted s13' }, j.reason), tags(j.tags))),
+            h('span', { class: 'muted s13' }, j.reason), tags(j.tags))),
+          h('td', {}, h('div', { class: 'stack g4' }, h('span', {}, j.company), j.industries.length > 0 && h('span', { class: 'muted s13' }, j.industries.slice(0, 2).join(' · ')))),
           h('td', {}, j.locations.slice(0, 2).join('; ') + (j.locations.length > 2 ? ` and ${j.locations.length - 2} more` : '') || 'Not stated'),
           h('td', { class: 'nowrap' }, when(j.seen)),
           h('td', {}, select(data.statuses.map((x) => [x, x]), j.status, (x) => change(j, x), { 'aria-label': `Status for ${j.title}` }))))))
@@ -153,7 +161,7 @@ export const boardName = (b) => !b ? 'Can\'t be read yet' : BOARDS[b] || (b.incl
 const HELP = { active: 'Checked on every run.', attention: 'Couldn\'t be checked for 3 days in a row. Listed in every email until fixed.',
   excluded: 'You removed these. They aren\'t checked until you add them back.',
   defunct: 'Couldn\'t be fixed. They\'re still tried without telling you. If one starts working, it moves back to Active.' };
-const cv = { tab: 'active', search: '', show: 60 };
+const cv = { tab: 'active', search: '', show: 60, sort: { by: '', dir: 'asc' } };
 
 export async function companies(main, ctx) {
   const data = await get('companies');
@@ -193,12 +201,15 @@ export async function companies(main, ctx) {
   function draw() {
     const q = cv.search.trim().toLowerCase();
     const found = (w) => data.lists[w].filter((c) => !q || c.name.toLowerCase().includes(q) || c.industries.join(' ').toLowerCase().includes(q));
-    const rows = found(cv.tab);
+    const cols = [{ label: 'Company', key: (c) => c.name }, { label: 'Industry', key: (c) => c.industries.join(', ') },
+      { label: 'Job board', key: (c) => boardName(c.board) }, { label: 'Last new job', key: (c) => c.last_new, first: 'desc', descText: 'newest first', ascText: 'oldest first' },
+      { label: 'Notes', key: (c) => c.note }, { label: 'Actions', hidden: true }];
+    const rows = sortRows(found(cv.tab), cols, cv.sort);
     fill(list,
       tabs('Company lists', [['active', 'Active'], ['attention', 'Needs attention'], ['excluded', 'Excluded'], ['defunct', 'Defunct']].map(([id, t]) => [id, `${t} (${data.lists[id].length})`]), cv.tab, (t) => { cv.tab = t; cv.show = 60; draw(); }),
       h('p', { class: 'muted s14' }, HELP[cv.tab]),
       h('div', { class: 'scroll' }, rows.length ? h('table', {},
-        h('thead', {}, h('tr', {}, ['Company', 'Industry', 'Job board', 'Last new job', 'Notes'].map((t) => h('th', { scope: 'col' }, t)), h('th', { scope: 'col' }, h('span', { class: 'hidden' }, 'Actions')))),
+        sortHead(cols, cv.sort, draw),
         h('tbody', {}, rows.slice(0, cv.show).map((c) => h('tr', {}, h('td', {}, h('span', { class: 'b' }, outside(c.url, c.name))), h('td', {}, c.industries.join(', ')), h('td', {}, boardName(c.board)),
           h('td', { class: 'nowrap' }, dayOnly(c.last_new)), h('td', {}, c.note), h('td', {}, h('div', { class: 'row' }, actions(c, cv.tab)))))))
         : h('div', { class: 'empty' }, q ? 'No company matches that search.' : 'None.')),
@@ -252,7 +263,7 @@ function quietResult(q) {
 }
 
 // ---- Check yourself --------------------------------------------------------------------------
-const yv = { show: 'due', search: '' };
+const yv = { show: 'due', search: '', sort: { by: '', dir: 'asc' } };
 export async function yourself(main, ctx) {
   const data = await get('check_yourself');
   ctx.title('Check yourself');
@@ -266,9 +277,12 @@ export async function yourself(main, ctx) {
   function draw() {
     const q = yv.search.trim().toLowerCase();
     const match = data.companies.filter((c) => !q || c.name.toLowerCase().includes(q));
-    const due = match.filter((c) => c.due), rows = yv.show === 'due' ? due : match;
+    const cols = [{ label: 'Company', key: (c) => c.name }, { label: 'Why Job Alert can\'t', key: (c) => c.reason },
+      { label: 'Design jobs sponsored (3 years)', key: (c) => c.design || 0, first: 'desc', descText: 'most first', ascText: 'fewest first' },
+      { label: 'Last checked', key: (c) => c.checked, first: 'desc', descText: 'newest first', ascText: 'oldest first' }, { label: 'Actions', hidden: true }];
+    const due = match.filter((c) => c.due), rows = sortRows(yv.show === 'due' ? due : match, cols, yv.sort);
     fill(list, tabs('Lists', [['due', `Due (${due.length})`], ['all', `All (${match.length})`]], yv.show, (t) => { yv.show = t; draw(); }),
-      h('div', { class: 'scroll' }, rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Company', 'Why Job Alert can\'t', 'Design jobs sponsored (3 years)', 'Last checked'].map((t) => h('th', { scope: 'col' }, t)), h('th', { scope: 'col' }, h('span', { class: 'hidden' }, 'Actions')))),
+      h('div', { class: 'scroll' }, rows.length ? h('table', {}, sortHead(cols, yv.sort, draw),
         h('tbody', {}, rows.map((c) => h('tr', {}, h('td', {}, h('div', { class: 'stack g4' }, h('span', { class: 'b' }, outside(c.link, c.name)), c.label && h('span', { class: 'muted s13' }, c.label), h('span', { class: 'muted s13' }, c.industries.join(', ')))),
           h('td', {}, c.reason), h('td', {}, c.design ? String(c.design) : '—'), h('td', { class: 'nowrap' }, c.checked ? dayOnly(c.checked) : 'Never', c.due ? '' : ' ✓'),
           h('td', {}, h('div', { class: 'row' }, button('Checked today', () => mark(c, true), { class: 'small', 'aria-label': `Checked today: ${c.name}` }),
@@ -295,6 +309,15 @@ export async function activity(main, ctx) {
   const data = await get('activity'), s = ctx.state;
   ctx.title('Activity');
   const ok = (w) => data.runs.find((r) => r.where === w && r.status === 'ok'), mine = ok('laptop'), cloud = ok('cloud');
+  const runs = h('div', { class: 'scroll' });
+  const cols = [{ label: 'When', key: (r) => r.at, first: 'desc', descText: 'newest first', ascText: 'oldest first' },
+    { label: 'Where', key: (r) => r.where === 'cloud' ? 'GitHub cloud' : 'Computer' },
+    { label: 'Companies checked', key: (r) => r.checked ?? 0, first: 'desc', descText: 'most first', ascText: 'fewest first' },
+    { label: 'New jobs', key: (r) => r.status === 'ok' ? r.new : '', first: 'desc', descText: 'most first', ascText: 'fewest first' },
+    { label: 'Result', key: (r) => result(r) }];
+  const drawRuns = () => fill(runs, data.runs.length ? h('table', {}, sortHead(cols, av.sort, drawRuns),
+    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(r.at)), h('td', {}, r.where === 'cloud' ? 'GitHub cloud' : 'Computer'), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r))))))
+    : h('div', { class: 'empty' }, 'No checks yet.'));
   const card = (k, v, d) => h('section', { class: 'card' }, h('span', { class: 'muted s13' }, k), h('span', { class: 'big' }, v), h('span', { class: 's14' }, d));
   const usage = h('div', { class: 'stack' }, h('div', {}, button('Check this month\'s use', async () => {
     const m = await get('minutes'), pct = Math.round(100 * m.used / m.free);
@@ -308,7 +331,8 @@ export async function activity(main, ctx) {
       card('Next check', data.paused ? 'Paused' : s.check.running ? 'Running now' : cap(nextCheck({ ...s, last_laptop: data.last_laptop })), data.paused ? 'Resume in Settings.' : `${data.hours === 1 ? 'Every hour' : `Every ${data.hours} hours`} while this computer is on. Change it in Settings.`)),
     data.storage === 'github' && h('section', { class: 'card' }, h('h2', {}, 'GitHub\'s free cloud minutes'), h('p', { class: 's14' }, 'The cloud check and the emails use GitHub\'s free monthly minutes. Job Alert uses a small share. You\'re warned if less than 10% is left.'), usage),
     h('h2', {}, 'Recent checks'),
-    h('div', { class: 'scroll' }, data.runs.length ? h('table', {}, h('thead', {}, h('tr', {}, ['When', 'Where', 'Companies checked', 'New jobs', 'Result'].map((t) => h('th', { scope: 'col' }, t)))),
-      h('tbody', {}, data.runs.map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(r.at)), h('td', {}, r.where === 'cloud' ? 'GitHub cloud' : 'Computer'), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r)))))) : h('div', { class: 'empty' }, 'No checks yet.')));
+    runs);
+  drawRuns();
 }
+const av = { sort: { by: '', dir: 'asc' } };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);

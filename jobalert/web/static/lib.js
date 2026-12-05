@@ -89,12 +89,26 @@ export function ago(text) {
 export const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many || `${one}s`}`;
 
 // ---- messages
-let hide;
+// Messages stay, newest at the bottom, until closed with × (or Dismiss all). Too many to fit: the stack scrolls.
 export function toast(message, action, run) {
   const box = document.getElementById('toast');
-  clearTimeout(hide);
-  fill(box, h('div', {}, h('span', {}, message), action && h('button', { class: 'link', onclick: () => { fill(box); run(); } }, action)));
-  hide = setTimeout(() => fill(box), action ? 8000 : 5000);
+  const list = box.querySelector('.toasts') || box.appendChild(h('div', { class: 'toasts' }));
+  const close = () => { item.remove(); tidy(); };
+  const item = h('div', { class: 'toast' }, h('span', {}, message),
+    action && h('button', { class: 'link', onclick: () => { close(); run(); } }, action),
+    h('button', { class: 'close', 'aria-label': 'Close message', title: 'Close', onclick: close }, '×'));
+  list.append(item);
+  tidy();
+  list.scrollTop = list.scrollHeight;
+}
+function tidy() {
+  const box = document.getElementById('toast');
+  const list = box.querySelector('.toasts');
+  const many = list && list.children.length > 1;
+  let all = box.querySelector('.dismiss-all');
+  if (many && !all) box.prepend(h('button', { class: 'dismiss-all', onclick: () => fill(box) }, 'Dismiss all'));
+  if (!many && all) all.remove();
+  if (list && !list.children.length) fill(box);
 }
 export const oops = (e) => toast(e.message || String(e));
 
@@ -158,4 +172,31 @@ export function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// ---- sortable tables
+// cols: [{ label, key: (row) => value, first: 'asc' | 'desc' }]; a column without key can't be sorted.
+// state: { by: label | '', dir: 'asc' | 'desc' }, kept by the screen. by '' keeps the list's own order.
+export function sortHead(cols, state, redraw) {
+  return h('thead', {}, h('tr', {}, cols.map((c) => {
+    if (!c.key) return h('th', { scope: 'col' }, c.hidden ? h('span', { class: 'hidden' }, c.label) : c.label);
+    const on = state.by === c.label;
+    const next = on ? (state.dir === 'asc' ? 'desc' : 'asc') : c.first || 'asc';
+    return h('th', { scope: 'col', 'aria-sort': on ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
+      h('button', { type: 'button', class: `sort${on ? ' on' : ''}`, 'data-sort': c.label,
+        title: `Sort by ${c.label.toLowerCase()}, ${next === 'asc' ? (c.ascText || 'A to Z') : (c.descText || 'Z to A')}`,
+        onclick: () => { Object.assign(state, { by: c.label, dir: next }); redraw(); document.querySelector(`button[data-sort="${CSS.escape(c.label)}"]`)?.focus(); } },
+        c.label, h('span', { class: 'arrows', 'aria-hidden': 'true' }, on ? (state.dir === 'asc' ? '▲' : '▼') : '↕')));
+  })));
+}
+export function sortRows(rows, cols, state) {
+  const c = cols.find((x) => x.label === state.by && x.key);
+  if (!c) return rows;
+  const empty = (v) => v === '' || v === null || v === undefined;
+  const sign = state.dir === 'desc' ? -1 : 1;
+  return rows.map((r, i) => [r, c.key(r), i]).sort(([, a, i], [, b, j]) => {
+    if (empty(a) || empty(b)) return empty(a) - empty(b) || i - j;        // blanks always last
+    const d = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' });
+    return d * sign || i - j;
+  }).map(([r]) => r);
 }
