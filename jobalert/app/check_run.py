@@ -63,7 +63,7 @@ class _Fetched:
     outcome: str
     error: str = ""
     reconciliation: object = None
-    places: dict = field(default_factory=dict)          # job id -> place found for a job stored without one
+    pages: dict = field(default_factory=dict)           # job id -> {locations, posted} for a job stored without them
     candidates: list = field(default_factory=list)      # new jobs whose title matched, with descriptions
 
 
@@ -101,24 +101,31 @@ def _fetch_company(company, titles, store, source, filter_config, at, refused=No
                     job = dataclasses.replace(job, description=full)
             except Exception:
                 pass      # keep the job with what it has; the filters treat no years as "no years stated"
-        if not any(job.locations):
-            job = dataclasses.replace(job, locations=tuple(_place(company, job, source)))
+        if not any(job.locations) or not job.posted:
+            found = _about(company, job, source)
+            job = dataclasses.replace(job, locations=tuple(x for x in job.locations if x) or tuple(found.get("locations") or ()),
+                                      posted=job.posted or found.get("posted") or "")
         candidates.append(job)
     listed = {j.job_id: j for j in jobs}
-    places = {}
-    for jid, r in rec.records.items():      # jobs kept earlier without a place: look once
-        if r.get("matched") and not r.get("closed") and not any(r.get("locations") or ()) and not r.get("place_looked"):
+    pages = {}
+    for jid, r in rec.records.items():      # jobs kept earlier without a place or posted date: look once
+        if r.get("matched") and not r.get("closed") and not r.get("page_looked") and (
+                not any(r.get("locations") or ()) and not r.get("place_looked") or not r.get("posted")):
             job = listed.get(jid) or Job(company.name, jid, r.get("title", ""), r.get("url", ""))
-            places[jid] = [x for x in job.locations if x] or _place(company, job, source)
-    return _Fetched(company, OK, reconciliation=rec, candidates=candidates, places=places)
+            found = {"locations": [x for x in job.locations if x], "posted": job.posted}
+            if not found["locations"] or not found["posted"]:
+                page = _about(company, job, source)
+                found = {k: found[k] or page.get(k) for k in found}
+            pages[jid] = found
+    return _Fetched(company, OK, reconciliation=rec, candidates=candidates, pages=pages)
 
 
-def _place(company, job, source):
-    """A job's place from its own page; [] if it can't be found (the filters then call it unknown)."""
+def _about(company, job, source):
+    """A job's place and posted date from its own page; empty if they can't be found."""
     try:
-        return source.locations(company, job)
+        return source.about(company, job) or {}
     except Exception:
-        return []
+        return {}
 
 
 def _record_company(store, settings, fetched, at, statuses):
@@ -127,8 +134,13 @@ def _record_company(store, settings, fetched, at, statuses):
     filtered = filtering.apply(fetched.candidates, settings.filters)
     scored = scoring.rank(filtered, settings.scoring, lambda _: company.industries)
     mark, again = filters_mark(settings.filters), set(rec.records) - set(rec.new)
-    for jid, place in fetched.places.items():
-        rec.records[jid].update(place_looked=at, **({"locations": place} if place else {}))
+    for jid, found in fetched.pages.items():
+        r = rec.records[jid]
+        r["page_looked"] = at
+        if found.get("locations") and not any(r.get("locations") or ()):
+            r["locations"] = list(found["locations"])
+        if found.get("posted") and not r.get("posted"):
+            r["posted"] = found["posted"]
     for r in rec.records.values():
         if not r.get("matched"):
             r["judged"] = mark
@@ -198,7 +210,7 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
                 outcomes[f.company.name] = f.outcome
                 report.checked += 1
                 if f.outcome == OK:
-                    placed += len(f.places)
+                    placed += len(f.pages)
                     scored = _record_company(store, settings, f, at, statuses)
                     h, event = health.apply_outcome(healths[f.company.name], OK, at,
                                                     found_new=bool(f.reconciliation.new))

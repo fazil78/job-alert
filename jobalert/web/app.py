@@ -31,12 +31,14 @@ from ..core.health import CompanyHealth
 from ..core.scoring.matching import contains
 from ..domain.errors import TokenRejected
 from ..domain.keys import job_key
+from ..domain.posted import local_day, posted_day
 from ..domain.timeutil import now_iso, parse_iso
 from ..settings import Settings
 
 HOURS = (1, 2, 4, 8)
-WINDOWS = (1, 3, 7, 14, 30)
-SHARED_SETTINGS = ("fetch_every_hours", "window_days", "description_keep_days", "check_yourself_due_days",
+WINDOWS = (1, 3, 7, 14, 30, 0)          # days; 0 = any time
+EMAIL_DAYS = WINDOWS
+SHARED_SETTINGS = ("fetch_every_hours", "window_days", "email_posted_days", "description_keep_days", "check_yourself_due_days",
                    "sponsored_any_role")
 WHY_NOT = {"site refuses scripts": "This site blocks automated access.",
            "job system needs a browser": "Its job list only works inside a browser.",
@@ -193,9 +195,39 @@ class App:
             out.append({"text": "Shown because the company was just added"})
         return out + [{"text": t} for t in r.get("tags", [])]
 
-    def _row(self, company, jid, r, statuses, industries, names):
+    def _zone(self):
+        try:
+            return ZoneInfo(self.settings.app.timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            return timezone.utc
+
+    def _dates(self, company, r, first_read, zone):
+        """Posted and Found for one job, and what Job Alert knows about why they differ."""
+        found = r.get("first_seen", "")
+        fday = local_day(found, zone)
+        pday, over = posted_day(r.get("posted"), fday)
+        why = []
+        if found and first_read(company) == found:
+            why.append({"kind": "new_company"})
+        if r.get("matched_at"):
+            why.append({"kind": "search", "at": r["matched_at"]})
+        return {"found": found, "posted_day": pday.isoformat() if pday else "", "posted_over_month": over,
+                "age": (pday or fday).isoformat() if (pday or fday) else "", "found_why": why}
+
+    def _first_read(self):
+        """company -> when Job Alert first read its site (its earliest stored job), remembered per call."""
+        memo = {}
+
+        def first(company):
+            if company not in memo:
+                memo[company] = min((x.get("first_seen", "") for x in self.store.jobs.of_company(company).values()
+                                     if x.get("first_seen")), default="")
+            return memo[company]
+        return first
+
+    def _row(self, company, jid, r, statuses, industries, names, first_read=None, zone=None):
         key = job_key(company, jid)
-        return {"key": key, "title": r.get("title", ""), "company": names(company), "url": r.get("url", ""),
+        return {**self._dates(company, r, first_read or self._first_read(), zone or self._zone()),"key": key, "title": r.get("title", ""), "company": names(company), "url": r.get("url", ""),
                 "industries": list(industries(company)), "locations": r.get("locations", []),
                 "seen": r.get("matched_at") or r.get("first_seen", ""), "label": r.get("fit_label", ""),
                 "reason": r.get("fit_reason", ""), "score": r.get("score", 0), "low": bool(r.get("low_score")),
@@ -207,13 +239,15 @@ class App:
         industries = companies.industries_of(self.store, self.services.catalog)
         names = companies.shown_names(self.store)
         excluded = set(self.store.companies.get()["excluded"])
-        rows = []
+        rows, first_read, zone = [], self._first_read(), self._zone()
         for c, j, r in self._matches():
-            x = self._row(c, j, r, statuses, industries, names)
+            x = self._row(c, j, r, statuses, industries, names, first_read, zone)
             if x["status"] != "New" or (c not in excluded and not r.get("closed")):
                 rows.append(x)
         rows.sort(key=lambda x: (-x["score"], x["title"]))
-        return {"jobs": rows, "window": self.settings.app.window_days, "windows": WINDOWS, "statuses": STATUSES}
+        today = datetime.now(zone).date().isoformat()
+        return {"jobs": rows, "window": self.settings.app.window_days, "windows": WINDOWS, "statuses": STATUSES,
+                "today": today, "emails": self.settings.app.storage == "github"}
 
     def _find(self, key):
         for c, j, r in self._matches():
@@ -231,6 +265,7 @@ class App:
         words = [w for w in s.scoring.fit_words + s.scoring.common_words if contains(f"{r.get('title', '')}\n{text}", w)]
         return {**row, "description": text, "words": words, "why": r.get("score_why", []), "posted": r.get("posted", ""),
                 "first_seen": r.get("first_seen", ""), "note": self.store.notes.get(key),
+                "emails": s.app.storage == "github",
                 "history": statuses.get(key, {}).get("history", []), "statuses": STATUSES}
 
     def set_status(self, key, status):
@@ -248,7 +283,7 @@ class App:
     def set_window(self, days):
         if days not in WINDOWS:
             raise Problem("Choose one of the listed windows.")
-        wider = days > self.settings.app.window_days
+        wider = (days or 10 ** 6) > (self.settings.app.window_days or 10 ** 6)
         self.store.settings.save(self.settings.changed("app", window_days=days))
         if wider:                        # jobs that weren't re-scored while they were out of the window
             background.start(self.install, "rescore")
@@ -413,7 +448,7 @@ class App:
     # ---- settings ----------------------------------------------------------------------------
     def get_settings(self):
         s = self.settings
-        return {"settings": s.to_dict(), "industries": self.all_industries(), "hours": HOURS,
+        return {"settings": s.to_dict(), "industries": self.all_industries(), "hours": HOURS, "email_days": EMAIL_DAYS,
                 "has_token": bool(self.secrets.get_token()), "states": sorted(_states()),
                 "default_seniority": FilterConfig().seniority}
 
@@ -422,7 +457,7 @@ class App:
         allowed = {"filters": {"titles", "title_exclude", "experience_years", "seniority", "location", "sponsorship"},
                    "scoring": {"fit_words", "common_words", "industries", "low_score_threshold"},
                    "app": {"fetch_every_hours", "sponsored_any_role", "check_yourself_due_days", "timezone",
-                           "description_keep_days"}}
+                           "description_keep_days", "email_posted_days"}}
         if section not in allowed or not isinstance(changes, dict) or set(changes) - allowed[section]:
             raise Problem("That setting can't be changed here.")
         changes = _clean(section, changes)
@@ -705,6 +740,8 @@ def _clean(section, changes):
         out["sponsorship"] = {k: bool(out["sponsorship"].get(k, True)) for k in ("hide_no_sponsor", "hide_citizens_only")}
     if "low_score_threshold" in out:
         _number(out["low_score_threshold"], 0, 100)
+    if "email_posted_days" in out and out["email_posted_days"] not in EMAIL_DAYS:
+        raise Problem("Choose one of the listed times.")
     if "fetch_every_hours" in out and out["fetch_every_hours"] not in HOURS:
         raise Problem("Choose one of the listed times.")
     if "sponsored_any_role" in out:

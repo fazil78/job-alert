@@ -63,11 +63,17 @@ def issue_body(alert, owner):
              f"{'s' if alert['new_count'] != 1 else ''}**"
              + (" (from the cloud check while your computer was off)" if alert["where"] == "cloud" else "") + ".", ""]
     if alert["top"]:
-        lines += ["| Fit | Job | Company | Location | Why |", "| --- | --- | --- | --- | --- |"]
+        dated = any("found" in j for j in alert["top"])        # alerts from versions before 0.2.6 have no dates
+        lines += ["| Fit | Job | Company | Location |" + (" Posted | Found |" if dated else "") + " Why |",
+                  "| --- | --- | --- | --- |" + (" --- | --- |" if dated else "") + " --- |"]
         lines += [f"| {j.get('fit') or j['score']} | [{j['title']}]({j['url']}) | {j['company']} | {j['location']} | "
-                  f"{j.get('why', '')} |" for j in alert["top"]]
+                  + (f"{j.get('posted', '')} | {j.get('found', '')} | " if dated else "")
+                  + f"{j.get('why', '')} |" for j in alert["top"]]
         if alert["new_count"] > len(alert["top"]):
             lines += ["", f"…and {alert['new_count'] - len(alert['top'])} more. Open Job Alert on your computer for the full list."]
+    if alert.get("older_count"):
+        lines += ["", f"{alert['older_count']} more were posted over {alert['email_days']} days ago, so they aren't listed here; "
+                  "they're in the app. Change how far back emails go in the app's Settings."]
     if alert["low_score_count"]:
         lines += ["", f"{alert['low_score_count']} more scored low; they're in the app's **Low score** list."]
     if any(j.get("new_company") for j in alert["top"]):

@@ -20,7 +20,7 @@ def rescore(store, industries_of=lambda company: (), progress=None, now=None, on
     only_unlabelled  only the jobs that have no fit label yet (stored by an old version), however old
     Returns the number of jobs re-scored."""
     settings = store.settings.get()
-    since = parse_iso(now or now_iso()) - timedelta(days=settings.app.window_days)
+    since = parse_iso(now or now_iso()) - timedelta(days=settings.app.window_days or 36500)
     companies = list(store.jobs.companies())
     count = 0
     for i, company in enumerate(companies, 1):

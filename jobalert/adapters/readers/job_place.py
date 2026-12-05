@@ -1,7 +1,9 @@
-"""Where a job is, read from the job itself, for job lists that don't say (FR5).
+"""Where a job is and when it was posted, read from the job itself, for job lists that don't say
+(FR3, FR5).
 
-Tried in order: the Workday address, the page's schema.org data, a "Location: ..." line, and the
-line under the title. Page text is only trusted if it names a place the location filter knows.
+Place, tried in order: the Workday address, the page's schema.org data, a "Location: ..." line, and
+the line under the title. Page text is only trusted if it names a place the location filter knows.
+Posted date: the page's schema.org datePosted (Ashby's board list has none, its job pages do).
 """
 import re
 
@@ -35,9 +37,15 @@ def from_text(text, title):
 
 
 def find_place(source, job):
-    if source == "workday":
+    return about_job(source, job)["locations"]
+
+
+def about_job(source, job):
+    """{"locations": [...], "posted": "YYYY-MM-DD" or ""} from the job's own page."""
+    if source == "workday":           # the address names the place; the list already says when
         path = job.url.partition("/en-US/")[2].partition("/")[2]
-        return locations_of("", "/" + path)
+        return {"locations": locations_of("", "/" + path), "posted": ""}
     html = http.get_text(job.url)
     postings = jsonld.job_postings(html)
-    return (jsonld.locations(postings[0]) if postings else []) or from_text(page_text(html), job.title)
+    places = (jsonld.locations(postings[0]) if postings else []) or from_text(page_text(html), job.title)
+    return {"locations": places, "posted": jsonld.date_posted(postings[0]) if postings else ""}

@@ -1,5 +1,5 @@
 // The everyday screens: Jobs, a job's details, Companies, Check yourself, Activity.
-import { h, fill, get, post, when, dayOnly, shortDay, plural, toast, oops, button, ask, banner, bar, outside, tabs, select, copy, newId, sortHead, sortRows } from './lib.js';
+import { h, fill, get, post, when, dayOnly, shortDay, plural, toast, oops, button, ask, banner, bar, outside, tabs, select, copy, newId, sortHead, sortRows, info } from './lib.js';
 
 // ---- Check now: the button, and what became of it
 export function checkNow(ctx) {
@@ -24,6 +24,35 @@ const view = { status: 'New', search: '', tab: 'm', show: 100, sort: { by: '', d
 const FIT = { 'Strong fit': 'strong', 'Good fit': 'good' };
 export const fit = (label) => h('span', { class: `fit ${FIT[label] || ''}` }, label || '—');
 const tagText = (t) => t.reposted ? `Reposted on ${shortDay(t.reposted)}` : t.closed ? `Closed on ${shortDay(t.closed)}` : t.text;
+// ---- Posted and Found dates (FR3)
+export const postedText = (j) => j.posted_day ? (j.posted_over_month ? 'Over a month ago' : shortDay(j.posted_day)) : 'Not shown';
+const REASONS = [
+  ['Taken down and put back', 'the company removed the posting and later listed it again.'],
+  ['Edited', 'the company changed the title or details, so it matched your search only after the edit.'],
+  ['Not public at first', 'some jobs are posted for employees or agencies first and opened to everyone later.'],
+  ['Just started reading this company', 'Job Alert began checking its site that day.', 'new_company'],
+  ['Your search changed', 'you added a title, place or other setting that let this job in.', 'search'],
+  ['The site couldn\'t be read for a while', 'it was down or blocking checks.'],
+  ['Too far down the results', 'on a very busy site the job was past the pages Job Alert reads.']];
+function foundInfo(j, emails) {
+  const found = shortDay(j.found), posted = j.posted_day ? (j.posted_over_month ? 'over a month ago' : shortDay(j.posted_day)) : '';
+  const known = { new_company: `Job Alert started checking ${j.company}'s site on ${found}, so jobs already posted there show up as found that day.`,
+    search: (x) => `It matched after you changed your search on ${shortDay(x.at)}.` };
+  let more = false;
+  return info(`About the Found date: ${found}`, (close, redraw) => {
+    const out = [h('p', {}, `Found ${found} is when Job Alert first saw this job on ${j.company}'s site. `,
+      posted ? `${j.company} says it was posted ${posted}.` : `${j.company}'s site doesn't say when it was posted.`)];
+    if (!more) return [...out, h('p', {}, h('button', { type: 'button', class: 'more', onclick: () => { more = true; redraw(); } }, 'More…'))];
+    const kinds = new Set(j.found_why.map((x) => x.kind));
+    if (kinds.size) out.push(h('p', { class: 'b' }, 'What Job Alert knows'), h('ul', {}, j.found_why.map((x) => h('li', {}, typeof known[x.kind] === 'function' ? known[x.kind](x) : known[x.kind]))));
+    out.push(h('p', { class: 'b' }, kinds.size ? 'Other reasons the dates can differ' : 'Why the dates can differ'),
+      h('ul', {}, REASONS.filter((r) => !kinds.has(r[2])).map(([t, d]) => h('li', {}, h('span', { class: 'b' }, `${t}: `), d))),
+      emails && h('p', { class: 'muted s13' }, 'Seeing too many old jobs in your emails? Change how far back they go in ', h('a', { href: '#/settings', onclick: close }, 'Settings → Notifications'), '.'));
+    return out;
+  });
+}
+const foundCell = (j, emails) => h('span', { class: 'nowrap' }, shortDay(j.found), foundInfo(j, emails));
+
 const tags = (list) => list.length ? h('div', { class: 'row' }, list.map((t) => h('span', { class: 'tag' }, tagText(t)))) : null;
 
 function lastCheck(s) {
@@ -46,18 +75,19 @@ export async function jobs(main, ctx) {
   const body = h('div', { class: 'stack g16' });
   const controls = h('div', { class: 'row g16' });
   const matching = () => {
-    const since = Date.now() - win * 864e5, q = view.search.trim().toLowerCase();
+    const since = win ? new Date(new Date(`${data.today}T12:00:00`).getTime() - win * 864e5).toISOString().slice(0, 10) : '';
+    const q = view.search.trim().toLowerCase();
     return data.jobs.filter((j) => (view.status === 'All' || j.status === view.status)
-      && (view.status !== 'New' && view.status !== 'All' || new Date(j.seen) >= since)
+      && (view.status !== 'New' && view.status !== 'All' || !since || !j.age || j.age >= since)
       && (!q || j.title.toLowerCase().includes(q) || j.company.toLowerCase().includes(q)));
   };
   function drawControls() {
     const timed = view.status === 'New' || view.status === 'All';
     const search = h('input', { id: 'q', type: 'search', value: view.search, placeholder: 'Title or company', oninput: (e) => { view.search = e.target.value; view.show = 100; draw(); } });
     fill(controls,
-      h('div', { class: 'row' }, h('span', { class: 'label' }, 'First seen in the last'),
-        timed ? h('div', { class: 'segments', role: 'group', 'aria-label': 'First seen in the last' }, data.windows.map((d) =>
-          h('button', { type: 'button', 'aria-pressed': String(d === win), onclick: () => { win = d; post('set_window', { days: d }).catch(oops); drawControls(); draw(); } }, d === 1 ? '1 day' : `${d} days`)))
+      h('div', { class: 'row' }, h('span', { class: 'label' }, 'Posted in the last'),
+        timed ? h('div', { class: 'segments', role: 'group', 'aria-label': 'Posted in the last' }, data.windows.map((d) =>
+          h('button', { type: 'button', 'aria-pressed': String(d === win), onclick: () => { win = d; post('set_window', { days: d }).catch(oops); drawControls(); draw(); } }, d === 0 ? 'Any time' : d === 1 ? '1 day' : `${d} days`)))
           : h('span', { class: 'muted s14' }, `any time (all your ${view.status} jobs are listed)`)),
       h('div', { class: 'row' }, h('label', { class: 'label', for: 'status' }, 'Status'),
         select([...data.statuses, 'All'].map((x) => [x, x]), view.status, (x) => { view.status = x; view.show = 100; drawControls(); draw(); }, { id: 'status' })),
@@ -77,7 +107,8 @@ export async function jobs(main, ctx) {
       { label: 'Job', key: (j) => j.title },
       { label: 'Company', key: (j) => j.company },
       { label: 'Location', key: (j) => j.locations.filter(Boolean)[0] || '' },
-      { label: 'First seen', key: (j) => j.seen, first: 'desc', descText: 'newest first', ascText: 'oldest first' },
+      { label: 'Posted', key: (j) => j.posted_day, first: 'desc', descText: 'newest first', ascText: 'oldest first' },
+      { label: 'Found', key: (j) => j.found, first: 'desc', descText: 'newest first', ascText: 'oldest first' },
       { label: 'Status', key: (j) => data.statuses.indexOf(j.status), ascText: 'in list order', descText: 'in reverse order' }];
     const list = sortRows(view.tab === 'l' ? low : main_, cols, view.sort);
     fill(body,
@@ -91,7 +122,8 @@ export async function jobs(main, ctx) {
             h('span', { class: 'muted s13' }, j.reason), tags(j.tags))),
           h('td', {}, h('div', { class: 'stack g4' }, h('span', {}, j.company), j.industries.length > 0 && h('span', { class: 'muted s13' }, j.industries.slice(0, 2).join(' · ')))),
           h('td', {}, j.locations.slice(0, 2).join('; ') + (j.locations.length > 2 ? ` and ${j.locations.length - 2} more` : '') || 'Not stated'),
-          h('td', { class: 'nowrap' }, when(j.seen)),
+          h('td', { class: `nowrap${j.posted_day ? '' : ' muted'}` }, postedText(j)),
+          h('td', { class: 'nowrap' }, foundCell(j, data.emails)),
           h('td', {}, select(data.statuses.map((x) => [x, x]), j.status, (x) => change(j, x), { 'aria-label': `Status for ${j.title}` }))))))
         : h('div', { class: 'empty' }, data.jobs.length ? 'No jobs here. Try a longer time, another status, or clear the search.' : 'No jobs yet. They appear here after the first check.')),
       list.length > view.show && h('button', { onclick: () => { view.show += 200; draw(); } }, `Show more (${list.length - view.show} left)`));
@@ -143,7 +175,7 @@ export async function job(main, ctx, key) {
   fill(main, h('a', { class: 's14', href: '#/jobs' }, '← All jobs'),
     h('div', { class: 'stack' }, h('h1', { tabindex: -1 }, j.title),
       h('span', {}, [j.company, ...j.industries, j.locations.join('; ')].filter(Boolean).join(' · ')),
-      h('span', { class: 'muted s14' }, `First seen ${when(j.seen)} · ${j.closed ? `Posting closed ${shortDay(j.closed)}` : 'Posting open'}`, j.posted ? ` · Posted ${/^\d{4}-\d\d-\d\d/.test(j.posted) ? shortDay(j.posted.slice(0, 10)) : j.posted}` : ''),
+      h('span', { class: 'muted s14' }, `Posted ${postedText(j)} · Found `, foundCell(j, j.emails), ` · ${j.closed ? `Posting closed ${shortDay(j.closed)}` : 'Posting open'}`),
       tags(j.tags.filter((t) => !t.closed)),
       /^https?:\/\//.test(j.url || '') && h('div', { class: 'row' }, outside(j.url, ['Open job posting', h('span', { 'aria-hidden': 'true' }, ' ↗')], { class: 'button primary big' }),
         h('span', { class: 'muted s13' }, j.closed ? `On ${j.company}'s site. It may have been taken down.` : `On ${j.company}'s site, where you apply.`))),

@@ -19,7 +19,8 @@ from .domain.configs import from_dict, to_dict
 @dataclass(frozen=True)
 class AppConfig:
     fetch_every_hours: float = 2
-    window_days: int = 7                 # first-seen window on the Jobs screen
+    window_days: int = 7                 # posted-in-the-last window on the Jobs screen (0: any time)
+    email_posted_days: int = 7           # email only jobs posted in the last N days (0: any time; Q3.3)
     description_keep_days: int = 90      # for New and Dismissed jobs (FR14)
     check_yourself_due_days: int = 7     # FR15
     sponsored_any_role: bool = True      # companies that sponsored any role, not only the user's field (FR11)

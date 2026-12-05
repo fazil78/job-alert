@@ -200,3 +200,60 @@ export function sortRows(rows, cols, state) {
     return d * sign || i - j;
   }).map(([r]) => r);
 }
+
+// ---- info pop-ups: an ⓘ that opens on hover, keyboard focus or click; Esc or a click elsewhere closes it.
+// content(close) returns the pop-up's children; it may redraw itself (e.g. a "More…" link).
+let openInfo = null;
+export function info(label, content) {
+  const btn = h('button', { type: 'button', class: 'info', 'aria-label': label, 'aria-expanded': 'false' }, 'ⓘ');
+  let pop = null, pinned = false, leave, redrawing = false, quiet = false;
+  const place = () => {
+    const r = btn.getBoundingClientRect(), w = Math.min(340, innerWidth - 16);
+    pop.style.width = `${w}px`;
+    pop.style.left = `${Math.max(8, Math.min(r.left - 12, innerWidth - w - 8))}px`;
+    const below = r.bottom + 6, height = pop.offsetHeight;
+    const top = below + height <= innerHeight - 8 ? below : r.top - height - 6 >= 8 ? r.top - height - 6 : Math.max(8, innerHeight - height - 8);
+    pop.style.top = `${top}px`;
+  };
+  const draw = () => {
+    const inside = pop.contains(document.activeElement);
+    redrawing = true;
+    fill(pop, content(close, draw));
+    if (inside) pop.focus();           // the focused "More…" is gone: keep focus in the pop-up
+    redrawing = false;
+    place();
+  };
+  const open = () => {
+    clearTimeout(leave);
+    if (pop) return;
+    if (openInfo) openInfo();
+    pop = h('div', { class: 'infopop', role: 'dialog', 'aria-label': label, tabindex: -1, onmouseenter: () => clearTimeout(leave), onmouseleave: later,
+      onfocusout: () => setTimeout(() => { if (pop && !redrawing && !pop.contains(document.activeElement) && document.activeElement !== btn) close(); }, 0) });
+    btn.after(pop);                    // right after the ⓘ, so Tab moves into it
+    draw();
+    btn.setAttribute('aria-expanded', 'true');
+    openInfo = close;
+    addEventListener('keydown', esc);
+    addEventListener('mousedown', outside_, true);
+    addEventListener('scroll', follow, true);
+  };
+  function close() {
+    if (!pop) return;
+    pop.remove(); pop = null; pinned = false;
+    btn.setAttribute('aria-expanded', 'false');
+    if (openInfo === close) openInfo = null;
+    removeEventListener('keydown', esc);
+    removeEventListener('mousedown', outside_, true);
+    removeEventListener('scroll', follow, true);
+  }
+  function follow() { if (!pop) return; if (!btn.isConnected) close(); else place(); }
+  function later() { if (!pinned) leave = setTimeout(() => { if (!pop?.contains(document.activeElement)) close(); }, 250); }
+  function esc(e) { if (e.key === 'Escape') { close(); quiet = true; btn.focus(); quiet = false; } }
+  function outside_(e) { if (pop && !pop.contains(e.target) && e.target !== btn) close(); }
+  btn.addEventListener('mouseenter', open);
+  btn.addEventListener('mouseleave', later);
+  btn.addEventListener('focus', () => { if (!quiet) open(); });
+  btn.addEventListener('blur', () => setTimeout(() => { if (pop && !pop.contains(document.activeElement) && !pinned) close(); }, 0));
+  btn.addEventListener('click', () => { if (pop && pinned) { close(); return; } open(); pinned = true; });
+  return btn;
+}
