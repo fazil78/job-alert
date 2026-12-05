@@ -15,6 +15,7 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
 button:hover, .button:hover { background: #F6F5F2; color: #1B1B1A }
 button:disabled { opacity: .55; cursor: default }
 .primary { background: #1F4FBF; border-color: #1F4FBF; color: #fff; font-weight: 600 } .primary:hover { background: #163A8C; color: #fff }
+.button.big { min-height: 48px; padding: 0 24px; font-size: 16px; border-radius: 10px }
 .danger { color: #9A1B1B; border-color: #D9A5A5 }
 .link { border: 0; background: none; padding: 0; min-height: 0; color: #1F4FBF; text-decoration: underline; font: inherit }
 .small { min-height: 34px; padding: 0 10px; font-size: 13px }
