@@ -1,8 +1,36 @@
 """jobs/<company>.json: every job seen for one company, as {job_id: record} (FR3, FR14).
 
 Persistence only: what counts as new, closed or reopened is decided by core.lifecycle.
+
+Each record notes the app version that last worked out its details ("by", domain.versions).
+Saving never lets this version overwrite what a newer version worked out, whatever the
+caller did; the plain facts (seen, closed, title) are still saved.
 """
+from ... import __version__
 from ...domain.keys import company_key
+from ...domain.versions import WORKED_OUT, newer
+
+THIS = __version__
+
+
+def by_newer(rec):
+    """Whether a stored record's details were worked out by a newer app version than this one."""
+    return newer(rec.get("by"), THIS)
+
+
+def _stamped(old, rec):
+    """The record to save in place of `old`: a newer version's worked-out details are kept;
+    otherwise the record is marked as worked out by this version when those details changed."""
+    rec = dict(rec)
+    if old is not None and by_newer(old):
+        for k in WORKED_OUT + ("by",):
+            if k in old:
+                rec[k] = old[k]
+            else:
+                rec.pop(k, None)
+    elif old is None or rec.get("by") != old.get("by") or any(rec.get(k) != old.get(k) for k in WORKED_OUT):
+        rec["by"] = THIS
+    return rec
 
 FOLDER = "jobs"
 
@@ -20,8 +48,10 @@ class JobsRepo:
         return self._files.read(self._rel(company), {"jobs": {}})["jobs"]
 
     def save(self, company, records):
-        """Replace one company's stored jobs."""
-        self._files.write(self._rel(company), {"company": company, "jobs": records})
+        """Replace one company's stored jobs (see _stamped for what a newer version keeps)."""
+        stored = self.of_company(company)
+        self._files.write(self._rel(company), {"company": company, "jobs": {
+            jid: _stamped(stored.get(jid), rec) for jid, rec in records.items()}})
 
     def update(self, company, changes):
         """Merge fields into stored jobs: changes = {job_id: {field: value}}; unknown ids are ignored."""

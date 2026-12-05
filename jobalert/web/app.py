@@ -30,6 +30,7 @@ from ..core.filtering import FilterConfig
 from ..core.health import CompanyHealth
 from ..core.scoring.matching import contains
 from ..domain.errors import TokenRejected
+from ..domain import versions
 from ..domain.keys import job_key
 from ..domain.posted import local_day, posted_day
 from ..domain.timeutil import now_iso, parse_iso
@@ -109,7 +110,9 @@ class App:
                 "rescore": background.progress(self.install, "rescore"),
                 "quiet": background.progress(self.install, "quiet"),
                 "broken": self._broken(), "due": self._due_count(),
-                "update": {"available": update.available(self.install), **update.state(self.install)}}
+                "update": {"available": update.available(self.install), **update.state(self.install),
+                           "needed": self.store.too_new,
+                           "behind": versions.behind(runs["history"], __version__, now_iso()[:10])}}
 
     def _synced(self):
         f = self.install.data / ".git" / "FETCH_HEAD"
@@ -492,7 +495,7 @@ class App:
             merged["filters"] = {**merged["filters"], **_clean("filters", merged["filters"])}
             merged["scoring"] = {**merged["scoring"], **_clean("scoring", merged["scoring"])}
             merged["app"] = {**merged["app"], **_clean("app", {k: merged["app"][k] for k in SHARED_SETTINGS if k != "window_days"})}
-            new = Settings.from_dict(merged)
+            new = Settings.from_dict(merged, lenient=True)      # a newer version's file: skip what isn't known
         except (KeyError, TypeError, ValueError, AttributeError, Problem):
             raise Problem("That settings file has values this version doesn't understand.") from None
         self.store.settings.save(new)

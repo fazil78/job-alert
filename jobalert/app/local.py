@@ -13,6 +13,7 @@ from . import background, setup_steps
 from .bootstrap import build
 from .scheduled import github_remote, scheduled_run
 from .sync import sync
+from . import update
 from .update import check_for_update
 
 SLACK_MINUTES = 10
@@ -39,6 +40,8 @@ def tick(install, token=None, now=None, services=None, remote=None, run=schedule
         if not mine:
             return "another check is running"
         services = services or build(install.data)
+        if services.store.too_new:
+            return _update_needed(install, services.store.too_new, update_check)
         settings = services.store.settings.get()
         if not setup_steps.ready_to_check(install, settings):
             return "not set up yet"
@@ -66,6 +69,14 @@ def tick(install, token=None, now=None, services=None, remote=None, run=schedule
         if remote is not None:
             return f"sync: {sync(remote).status}"
         return "nothing to do"
+
+
+def _update_needed(install, why, update_check, start=None):
+    """Another computer's newer version changed the data format: this one doesn't check or sync
+    (it could undo the change) and updates itself as soon as the new version can be found."""
+    update_check(install, every_hours=1)
+    started = (start or update.start)(install)
+    return f"no check: update needed ({why}); " + ("updating" if started else "no update found yet")
 
 
 def open_app(install, manager=None, open_url=webbrowser.open):

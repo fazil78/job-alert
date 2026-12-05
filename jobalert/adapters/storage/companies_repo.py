@@ -35,8 +35,10 @@ class CompaniesRepo:
         return dict(self.get()["state"])
 
     def save_states(self, states):
-        """Replace the stored health of the given companies in one write (preferences untouched)."""
+        """Replace the stored health of the given companies in one write (preferences untouched).
+        Details this version doesn't know (saved by a newer version) are kept."""
         with self._files.lock():
             data = self.get()
-            data["state"].update(states)
+            for name, h in states.items():
+                data["state"][name] = {**data["state"].get(name, {}), **h}
             self._files.write(FILE, data)

@@ -38,7 +38,12 @@ class Store:
         root.mkdir(parents=True, exist_ok=True)
         self.files = JsonFiles(root)
         self.root = root
-        data_format.ensure_current(self)
+        self.too_new = ""          # set when a newer version changed the data format: read-only until updated
+        try:
+            data_format.ensure_current(self)
+        except data_format.FormatTooNew as e:
+            self.too_new = str(e)
+            self.files.read_only = self.too_new
         self.settings = SettingsRepo(self.files)
         self.descriptions = DescriptionsRepo(self.files)
         self.jobs = JobsRepo(self.files)

@@ -71,7 +71,12 @@ class JsonFiles:
         p = self.root / rel
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
 
+    read_only = ""         # why writes are refused (data from a newer format), or ""
+
     def write(self, rel, obj):
+        if self.read_only:
+            from .data_format import FormatTooNew
+            raise FormatTooNew(self.read_only)
         write_atomic(self.root / rel, to_json(obj))
 
     def glob(self, pattern):

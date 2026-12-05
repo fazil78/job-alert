@@ -7,7 +7,8 @@ MIGRATIONS = {}
 
 
 class FormatTooNew(Exception):
-    """The data folder was written by a newer version of the app."""
+    """The data folder was written by a newer version of the app (one this version can't read
+    safely): the Store opens it read-only and checks wait for the update."""
 
 
 def ensure_current(store):

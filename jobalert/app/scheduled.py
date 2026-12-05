@@ -54,6 +54,8 @@ def scheduled_run(services, where="laptop", remote=None, progress=None, limit=No
     limit: check only the first N companies (testing). force: ignore the cloud's once-a-day rule.
     soon: asked for by the person, so it needn't be a full interval after the last one."""
     store = services.store
+    if store.too_new:                       # a newer version changed the data: wait for the update, write nothing
+        return ScheduledResult(False, f"update needed: {store.too_new}")
     settings = store.settings.get()
     if where == "cloud":
         due, why = cloud_due(settings, store.runs.get().get("last_cloud", ""), now or now_iso())

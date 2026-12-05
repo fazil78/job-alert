@@ -6,7 +6,8 @@ Settings (FR10): the person's whole configuration, as one typed, immutable objec
     Settings.scoring    ScoringConfig   (core/scoring/config.py)
 
 Each part's defaults live with the code that uses it. Saved as JSON with the same
-sections; unknown keys are refused. Nothing secret is ever a setting (NFR2).
+sections; unknown keys are refused when changing settings, and skipped (but kept)
+when reading saved ones, which may come from a newer version. Nothing secret is ever a setting (NFR2).
 """
 import dataclasses
 from dataclasses import dataclass
@@ -39,8 +40,8 @@ class Settings:
     scoring: ScoringConfig = ScoringConfig()
 
     @classmethod
-    def from_dict(cls, data):
-        return from_dict(cls, data)
+    def from_dict(cls, data, lenient=False, problems=None):
+        return from_dict(cls, data, lenient=lenient, problems=problems)
 
     def to_dict(self):
         return to_dict(self)

@@ -51,7 +51,10 @@ def _bring_in_remote(remote):
         return changed
     ours = set(remote.changed_paths(base, "HEAD"))
     theirs = set(remote.changed_paths(base, theirs_ref))
-    contents = {p: _combine(remote, p, remote.read("HEAD", p), remote.read(theirs_ref, p))
+    # a file changed on one side only takes that side's copy; only files both changed are combined
+    contents = {p: remote.read("HEAD", p) if p not in theirs
+                else remote.read(theirs_ref, p) if p not in ours
+                else _combine(remote, p, remote.read("HEAD", p), remote.read(theirs_ref, p))
                 for p in ours | theirs}
     remote.move_head_to_remote()
     for p, data in contents.items():

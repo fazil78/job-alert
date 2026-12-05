@@ -1,5 +1,9 @@
 """How two copies of each data file are combined (FR9 Q9.3: when two computers change the
-same thing, the later change wins). Pure functions over the files' parsed JSON."""
+same thing, the later change wins). Pure functions over the files' parsed JSON.
+
+Copies may come from different app versions, so records are combined detail by detail: a
+detail only one copy has (say, from a newer version) is always kept."""
+from ...domain.versions import SEEN, WORKED_OUT, newer
 
 
 def later_wins_by_key(mine, theirs, stamp="at"):
@@ -20,18 +24,43 @@ def _job_time(rec):
     return max(rec.get("last_seen", ""), rec.get("closed", ""), rec.get("reopened", ""))
 
 
+def _take(out, source, fields):
+    for k in fields:
+        if k in source:
+            out[k] = source[k]
+        else:
+            out.pop(k, None)
+
+
+def merge_job_record(a, b):
+    """One job's two copies, detail by detail:
+    - when it was seen (and closed or reopened): from the copy that saw it last;
+    - what was worked out about it (match, score, place, posted date): from the copy written by
+      the newer app version (the later copy if the same), with blanks filled from the other;
+    - any other detail (from a newer version): kept, the later copy's on a clash;
+    - first seen: the earliest either copy has."""
+    later, earlier = (b, a) if _job_time(b) > _job_time(a) else (a, b)
+    out = {**earlier, **later}
+    _take(out, later, SEEN)
+    if newer(earlier.get("by"), later.get("by")):
+        judge, other = earlier, later
+    else:
+        judge, other = later, earlier
+    _take(out, judge, WORKED_OUT + ("by",))
+    for k in ("locations", "posted", "requisition_id", "page_looked", "place_looked"):
+        if not out.get(k) and other.get(k):
+            out[k] = other[k]
+    seen = [x for x in (a.get("first_seen"), b.get("first_seen")) if x]
+    if seen:
+        out["first_seen"] = min(seen)
+    return out
+
+
 def merge_job_records(mine, theirs):
-    """jobs/<company>.json records. The copy that saw the job more recently wins, but the job
-    keeps the earliest first-seen time either copy has."""
+    """jobs/<company>.json records: each job in both copies is combined by merge_job_record."""
     out = dict(mine)
     for jid, rec in theirs.items():
-        if jid not in out:
-            out[jid] = rec
-            continue
-        newer = rec if _job_time(rec) > _job_time(out[jid]) else out[jid]
-        first_seen = min(x for x in (rec.get("first_seen", ""), out[jid].get("first_seen", "")) if x) \
-            if rec.get("first_seen") or out[jid].get("first_seen") else ""
-        out[jid] = {**newer, "first_seen": first_seen}
+        out[jid] = merge_job_record(out[jid], rec) if jid in out else rec
     return out
 
 
@@ -46,8 +75,13 @@ def merge_companies(mine, theirs):
     out = {k: v for k, v in prefs.items() if k != "state"}
     states = dict(mine.get("state", {}))
     for company, h in theirs.get("state", {}).items():
-        if company not in states or _health_time(h) > _health_time(states[company]):
+        mine_h = states.get(company)
+        if mine_h is None:
             states[company] = h
+        elif _health_time(h) > _health_time(mine_h):
+            states[company] = {**mine_h, **h}       # details only the other copy has are kept
+        else:
+            states[company] = {**h, **mine_h}
     out["state"] = states
     return out
 

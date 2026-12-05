@@ -26,11 +26,11 @@ WAIT_FOR_CHECK_SECONDS = 45 * 60
 STALE_MINUTES = 75          # an update still "running" after this long died
 
 
-def check_for_update(install, updates=None, now=None):
-    """Once a day: remember the newest version. Never raises (being offline is normal)."""
+def check_for_update(install, updates=None, now=None, every_hours=CHECK_EVERY_HOURS):
+    """Once a day (or every_hours): remember the newest version. Never raises (being offline is normal)."""
     now = now or now_iso()
     last = install.info().get("update_checked", "")
-    if last and parse_iso(now) - parse_iso(last) < timedelta(hours=CHECK_EVERY_HOURS):
+    if last and parse_iso(now) - parse_iso(last) < timedelta(hours=every_hours):
         return
     try:
         release = (updates or Updates()).newer_than(__version__)

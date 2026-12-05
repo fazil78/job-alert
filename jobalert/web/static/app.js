@@ -21,8 +21,10 @@ const ctx = {
     const s = ctx.state, out = [], box = h('div', { class: 'stack' });
     if (s.paused) out.push(banner('', 'Job Alert is paused. No checks run and no emails are sent.', h('a', { href: '#/settings' }, 'Resume in Settings')));
     if (s.broken.length) out.push(banner('', `${plural(s.broken.length, 'company', 'companies')} couldn't be checked for 3 days.`, h('a', { href: '#/companies' }, 'See companies')));
+    if (s.update.needed) out.push(banner('', 'Another of your computers has a newer Job Alert that changed how your data is saved. This computer won’t check for jobs until it’s updated.', h('a', { href: '#/settings' }, 'Update')));
+    else if (s.update.behind) out.push(banner('info', `This computer is on Job Alert ${s.version}. Another of your computers is on ${s.update.behind}.`, h('a', { href: '#/settings' }, 'Update')));
     if (s.update.state === 'failed') out.push(banner('', s.update.message, h('a', { href: '#/settings' }, 'Settings')));
-    else if (s.update.available) out.push(banner('info', 'A new version of Job Alert is available.', h('a', { href: '#/settings' }, 'Update')));
+    else if (s.update.available && !s.update.needed && !s.update.behind) out.push(banner('info', 'A new version of Job Alert is available.', h('a', { href: '#/settings' }, 'Update')));
     fill(box, out);
     if (s.storage === 'github') (github ||= get('github_status')).then((g) => { for (const m of g.messages) box.prepend(banner('', m, h('a', { href: /token/i.test(m) ? '#/replace-token' : '#/activity' }, /token/i.test(m) ? 'Renew token' : 'Activity'))); }).catch(() => { github = null; });
     return box;

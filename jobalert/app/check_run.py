@@ -13,6 +13,7 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
+from .. import __version__
 from ..core import filtering, health, lifecycle, scoring
 from ..core.health import FAILED, OK, SKIPPED, CompanyHealth
 from ..domain.configs import to_dict
@@ -47,7 +48,7 @@ class RunReport:
     finished: str = ""
 
     def summary(self):
-        out = {"status": self.status, "checked": self.checked, "new": len(self.new_matches),
+        out = {"version": __version__, "status": self.status, "checked": self.checked, "new": len(self.new_matches),
                "low_score": len(self.low_score), "failed": len(self.failed), "skipped": len(self.skipped),
                "broken": len(self.broken)}
         if self.skipped:
