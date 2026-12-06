@@ -24,7 +24,7 @@ from ..app.bootstrap import build
 from ..app.restore import restore
 from ..app.scheduled import github_remote
 from ..app.status import FREE_MINUTES, check_status
-from ..app.sync import sync
+from ..app.sync import sync, sync_problem, sync_record
 from ..core import health
 from ..core.filtering import FilterConfig
 from ..core.health import CompanyHealth
@@ -106,7 +106,9 @@ class App:
                 "window": s.app.window_days, "last": last, "cloud": cloud,
                 "try": next((r for r in reversed(runs["history"]) if r["where"] == "laptop"), None), "last_laptop": runs.get("last_laptop", ""),
                 "last_ok": max(runs.get("last_laptop", ""), runs.get("last_cloud", "")),
-                "synced": self._synced(), "check": background.progress(self.install, "check"),
+                "synced": self._synced(),
+                "sync_problem": sync_problem(self.install.data) if s.app.storage == "github" else "",
+                "check": background.progress(self.install, "check"),
                 "rescore": background.progress(self.install, "rescore"),
                 "quiet": background.progress(self.install, "quiet"),
                 "broken": self._broken(), "due": self._due_count(),
@@ -115,8 +117,8 @@ class App:
                            "behind": versions.behind(runs["history"], __version__, now_iso()[:10])}}
 
     def _synced(self):
-        f = self.install.data / ".git" / "FETCH_HEAD"
-        return datetime.fromtimestamp(f.stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if f.exists() else ""
+        """The last sync after which GitHub had all of this computer's changes (not just a download)."""
+        return sync_record(self.install.data).get("ok_at", "")
 
     def _broken(self):
         excluded = set(self.store.companies.get()["excluded"])
@@ -166,8 +168,10 @@ class App:
         finally:
             lock.__exit__(None, None, None)
         self._services = None
-        if r.status != "ok":
+        if r.status == "offline":
             raise Problem("GitHub couldn't be reached. Your changes are saved here and will sync later.")
+        if r.status != "ok":
+            raise Problem(f"GitHub didn't take your changes ({r.detail}). They're saved here and Job Alert will try again.")
         return {"ok": True}
 
     # ---- jobs --------------------------------------------------------------------------------
@@ -430,7 +434,8 @@ class App:
         rows = [{**r, "emailed": r["at"] in alerts and self.settings.app.storage == "github"}
                 for r in reversed(runs["history"][-60:])]
         return {"runs": rows, "hours": self.settings.app.fetch_every_hours, "paused": self.settings.app.paused,
-                "last_laptop": runs.get("last_laptop", ""), "storage": self.settings.app.storage}
+                "last_laptop": runs.get("last_laptop", ""), "storage": self.settings.app.storage,
+                "sync_failures": list(reversed(sync_record(self.install.data).get("recent", [])))}
 
     def minutes(self):
         s, token = self.settings, self.secrets.get_token()

@@ -6,14 +6,22 @@ file by file with core.sync's rules (the later change wins) instead of git's own
 there are never conflict markers and history stays a straight line.
 """
 import json
+import random
+import time
 from dataclasses import dataclass, field
+from datetime import timedelta
+from pathlib import Path
 
 from ..adapters.storage import DATA_PATHS
-from ..adapters.storage.files import data_lock
+from ..adapters.storage.files import data_lock, write_atomic
 from ..core.sync import merge_json, merge_text
-from ..domain.timeutil import now_iso
+from ..domain.timeutil import now_iso, parse_iso
 
 MAX_ATTEMPTS = 5
+PAUSE = (1, 5)          # seconds to wait, at random, after the repo refused a push (another computer pushed)
+LOG = "jobalert-sync.json"   # in .git: this computer's own sync record, never synced itself
+WARN_FAILS, WARN_HOURS, KEEP_FAILS = 3, 24, 20
+_wait = time.sleep
 
 
 @dataclass
@@ -70,7 +78,12 @@ def _bring_in_remote(remote):
 
 
 def sync(remote, message=None, paths=DATA_PATHS):
-    """Commit local changes to the data files, take in the repo's, push. Safe to call any time."""
+    """Commit local changes to the data files, take in the repo's, push. Safe to call any time.
+    Every result is noted in this computer's sync record (see sync_record)."""
+    return _note(remote, _sync(remote, message, paths))
+
+
+def _sync(remote, message, paths):
     message = message or f"Job Alert update ({now_iso()})"
     with data_lock(remote.folder):
         remote.commit_all(message, paths=paths)
@@ -89,5 +102,54 @@ def sync(remote, message=None, paths=DATA_PATHS):
             return SyncResult("ok", sorted(set(merged)), pushed=True)
         if result.status == "failed":
             return SyncResult("failed", merged, detail=result.detail)
-        # rejected: someone pushed in between; fetch and combine again
+        _wait(random.uniform(*PAUSE))     # rejected: someone pushed in between; fetch and combine again
     return SyncResult("failed", merged, detail="the repo kept changing; try again")
+
+
+def _log_file(folder):
+    return Path(folder) / ".git" / LOG
+
+
+def sync_record(folder):
+    """{"ok_at": last sync after which GitHub had all of this computer's changes, "fails": syncs
+    that failed since, "failing_since", "recent": the last failures [{at, status, detail}]}."""
+    try:
+        return json.loads(_log_file(folder).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _note(remote, result):
+    f = _log_file(remote.folder)
+    if not f.parent.is_dir():
+        return result
+    rec, now = sync_record(remote.folder), now_iso()
+    if result.status == "ok":
+        rec = {"ok_at": now, "fails": 0, "recent": rec.get("recent", [])}
+    else:
+        rec = {**rec, "fails": rec.get("fails", 0) + 1, "failing_since": rec.get("failing_since") or now,
+               "recent": (rec.get("recent", []) + [{"at": now, "status": result.status,
+                                                    "detail": result.detail}])[-KEEP_FAILS:]}
+    try:
+        write_atomic(f, json.dumps(rec, indent=1))
+    except OSError:
+        pass
+    return result
+
+
+def sync_problem(folder, now=None):
+    """What to tell the person when this computer's changes haven't reached GitHub for a while, or ""."""
+    rec = sync_record(folder)
+    fails, since = rec.get("fails", 0), rec.get("failing_since", "")
+    if not fails:
+        return ""
+    last = (rec.get("recent") or [{}])[-1]
+    long = since and parse_iso(now or now_iso()) - parse_iso(since) >= timedelta(hours=WARN_HOURS)
+    if fails >= WARN_FAILS and last.get("status") == "failed":
+        return (f"Your changes on this computer haven't reached GitHub: the last {fails} syncs failed. "
+                "They're kept here and Job Alert keeps trying.")
+    if long:
+        return ("Your changes on this computer haven't reached GitHub for over a day"
+                + (" because GitHub couldn't be reached" if last.get("status") == "offline" else "")
+                + ". They're kept here and Job Alert keeps trying.")
+    return ""

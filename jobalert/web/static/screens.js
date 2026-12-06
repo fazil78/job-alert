@@ -365,7 +365,10 @@ export async function activity(main, ctx) {
       card('Next check', data.paused ? 'Paused' : s.check.running ? 'Running now' : cap(nextCheck({ ...s, last_laptop: data.last_laptop })), data.paused ? 'Resume in Settings.' : `${data.hours === 1 ? 'Every hour' : `Every ${data.hours} hours`} while this computer is on. Change it in Settings.`)),
     data.storage === 'github' && h('section', { class: 'card' }, h('h2', {}, 'GitHub\'s free cloud minutes'), h('p', { class: 's14' }, 'The cloud check and the emails use GitHub\'s free monthly minutes. Job Alert uses a small share. You\'re warned if less than 10% is left.'), usage),
     h('h2', {}, 'Recent checks'),
-    runs);
+    runs,
+    data.sync_failures && data.sync_failures.length > 0 && h('section', {}, h('h2', {}, 'Syncs that didn\'t finish'),
+      h('p', { class: 'muted s14' }, 'Changes stay on this computer and are sent at the next sync.'),
+      h('ul', {}, data.sync_failures.map((f) => h('li', { class: 's14' }, when(f.at), ' · ', f.status === 'offline' ? 'GitHub couldn\'t be reached' : `GitHub didn't take the changes${f.detail ? ` (${f.detail})` : ''}`)))));
   drawRuns();
 }
 const av = { sort: { by: '', dir: 'asc' } };
