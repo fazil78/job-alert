@@ -10,7 +10,7 @@ from html import unescape
 
 from .text import description_text
 
-_SCRIPT = re.compile(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', re.S | re.I)
+_SCRIPT = re.compile(r'<script[^>]+application/ld(?:\+|&#x2B;|&#43;)json[^>]*>(.*?)</script>', re.S | re.I)   # some sites escape the +
 
 
 def job_postings(html):

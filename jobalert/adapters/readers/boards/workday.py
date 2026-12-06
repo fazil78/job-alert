@@ -78,12 +78,37 @@ def _search(ask, applied, base, site, company):
     return jobs
 
 
+_INFO = {}              # job url -> its jobPostingInfo: the description and the places come from one answer
+_KEEP = 200
+
+
+def job_info(url):
+    """The job's own API answer. job.url is https://{tenant}.{wdN}.myworkdayjobs.com/en-US/{site}{path}"""
+    if url not in _INFO:
+        base, _, rest = url.partition("/en-US/")
+        site, _, path = rest.partition("/")
+        tenant = base.split("//", 1)[1].split(".", 1)[0]
+        if len(_INFO) >= _KEEP:
+            _INFO.clear()
+        _INFO[url] = http.get(f"{base}/wday/cxs/{tenant}/{site}/{path}").json().get("jobPostingInfo") or {}
+    return _INFO[url]
+
+
 @details("workday")
 def fetch_details(config, job):
-    """Workday's list has no description; the job's own API address does.
-    job.url is https://{tenant}.{wdN}.myworkdayjobs.com/en-US/{site}{path}"""
-    base, _, rest = job.url.partition("/en-US/")
-    site, _, path = rest.partition("/")
-    tenant = base.split("//", 1)[1].split(".", 1)[0]
-    d = http.get(f"{base}/wday/cxs/{tenant}/{site}/{path}").json()
-    return description_text((d.get("jobPostingInfo") or {}).get("jobDescription", ""))
+    """Workday's list has no description; the job's own API address does."""
+    return description_text(job_info(job.url).get("jobDescription", ""))
+
+
+def places(url):
+    """Every place the job names, each with its country when the place doesn't say it (Workday
+    often gives an office name: "Austin Domain 11 - HomeAway")."""
+    info = job_info(url)
+    country = ((info.get("jobRequisitionLocation") or {}).get("country") or info.get("country") or {}).get("descriptor", "")
+    out = []
+    for place in [info.get("location")] + list(info.get("additionalLocations") or []):
+        if place and place not in out:
+            out.append(place)
+    if country and out and country.lower() not in out[0].lower():
+        out[0] = f"{out[0]}, {country}"
+    return out

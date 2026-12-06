@@ -24,6 +24,7 @@ from ..domain.timeutil import now_iso
 from .companies import companies_to_check, industries_of
 from .quiet_check import quiet_check
 from .refilter import refilter, tidy
+from .repair import FULL_PLACES, repair
 
 WORKERS = 8
 SHARED_HOSTS = {"workday"}     # sources where one refusal means the whole platform is refusing this computer
@@ -102,9 +103,12 @@ def _fetch_company(company, titles, store, source, filter_config, at, refused=No
                     job = dataclasses.replace(job, description=full)
             except Exception:
                 pass      # keep the job with what it has; the filters treat no years as "no years stated"
-        if not any(job.locations) or not job.posted:
+        full_places = company.source in FULL_PLACES      # the list gives a short name; the job's page says more
+        if not any(job.locations) or not job.posted or full_places:
             found = _about(company, job, source)
-            job = dataclasses.replace(job, locations=tuple(x for x in job.locations if x) or tuple(found.get("locations") or ()),
+            places = tuple(found.get("locations") or ())
+            job = dataclasses.replace(job, locations=places if full_places and places
+                                      else tuple(x for x in job.locations if x) or places,
                                       posted=job.posted or found.get("posted") or "")
         candidates.append(job)
     listed = {j.job_id: j for j in jobs}
@@ -182,6 +186,8 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
         return _finish(store, report)
 
     tidy(store, industries_of(store, catalog))
+    if where == "laptop":              # jobs saved before a reader got better: looked at again, once
+        repair(store, source, catalog, lambda c, j: _about(c, j, source))
     refilter(store)                    # an update may have changed the rules since these were stored
     companies = companies_to_check(store, catalog)[:limit]
     titles = list(settings.filters.titles)

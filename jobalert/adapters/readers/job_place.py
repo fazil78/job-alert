@@ -8,7 +8,7 @@ Posted date: the page's schema.org datePosted (Ashby's board list has none, its 
 import re
 
 from . import jsonld
-from .boards.workday import locations_of
+from .boards.workday import locations_of, places as workday_places
 from .details import page_text
 from .. import http
 from ...core.filtering.rules.location import place_of
@@ -42,9 +42,13 @@ def find_place(source, job):
 
 def about_job(source, job):
     """{"locations": [...], "posted": "YYYY-MM-DD" or ""} from the job's own page."""
-    if source == "workday":           # the address names the place; the list already says when
+    if source == "workday":           # the job's own API answer, else the place its address names
+        try:
+            found = workday_places(job.url)
+        except Exception:
+            found = []
         path = job.url.partition("/en-US/")[2].partition("/")[2]
-        return {"locations": locations_of("", "/" + path), "posted": ""}
+        return {"locations": found or locations_of("", "/" + path), "posted": ""}
     html = http.get_text(job.url)
     postings = jsonld.job_postings(html)
     places = (jsonld.locations(postings[0]) if postings else []) or from_text(page_text(html), job.title)
