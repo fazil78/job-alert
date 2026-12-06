@@ -8,6 +8,10 @@ from .check_run import RunReport
 TOP = 15
 
 
+def key(job):
+    return f"{job.company}/{job.job_id}"
+
+
 def _short(day):
     return f"{day.day} {day:%b}"
 
@@ -39,7 +43,9 @@ def alert_from_report(report: RunReport, email_days=0, zone=timezone.utc):
         "low_score_count": len(low),
         "older_count": older,
         "email_days": email_days,
-        "top": [{"title": s.job.title, "company": s.job.company, "fit": s.label, "why": s.reason,
+        "jobs": [key(s.job) for s in new],          # every job in it, so a later sync can tell what's been emailed
+        "low_jobs": [key(s.job) for s in low],
+        "top": [{"key": key(s.job), "title": s.job.title, "company": s.job.company, "fit": s.label, "why": s.reason,
                  "score": s.score, "url": s.job.url,
                  "location": ", ".join(list(s.job.locations[:2]) + s.extra_locations[:1]),
                  "posted": posted(s), "found": _short(found),
@@ -48,6 +54,44 @@ def alert_from_report(report: RunReport, email_days=0, zone=timezone.utc):
         "broken": report.broken,
         "skipped_in_cloud": report.skipped if report.where == "cloud" else [],
     }
+
+
+def emailed(alerts):
+    """Jobs these alerts tell about: their keys, and URLs (alerts before 0.2.10 list only their top jobs)."""
+    out = set()
+    for a in alerts:
+        out.update(a.get("jobs", []), a.get("low_jobs", []))
+        out.update(j.get("key", j.get("url")) for j in a.get("top", []))
+        out.update(j["url"] for j in a.get("top", []) if j.get("url"))
+    return out
+
+
+def drop_emailed(alert, already):
+    """The alert without jobs that another runner's alert already told about, or None if none are left.
+    (Two runners can find the same job when one couldn't push its alert before the other checked.)"""
+    if alert.get("test"):
+        return alert
+
+    def told(j):
+        return j.get("key") in already or j.get("url") in already
+    top = [j for j in alert.get("top", []) if not told(j)]
+    gone_top = len(alert.get("top", [])) - len(top)
+    already = already | {j.get("key") for j in alert.get("top", []) if told(j)}
+    if "jobs" in alert:
+        jobs = [k for k in alert["jobs"] if k not in already]
+        low = [k for k in alert.get("low_jobs", []) if k not in already]
+        new_count, low_count = len(jobs), len(low)
+    else:
+        jobs, low = None, None
+        new_count, low_count = alert["new_count"] - gone_top, alert["low_score_count"]
+    if (new_count, low_count) == (alert["new_count"], alert["low_score_count"]) and not gone_top:
+        return alert
+    if not new_count and not low_count:
+        return None
+    out = {**alert, "top": top, "new_count": new_count, "low_score_count": low_count}
+    if jobs is not None:
+        out["jobs"], out["low_jobs"] = jobs, low
+    return out
 
 
 def test_alert(store, at):

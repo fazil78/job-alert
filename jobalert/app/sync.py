@@ -13,9 +13,10 @@ from datetime import timedelta
 from pathlib import Path
 
 from ..adapters.storage import DATA_PATHS
-from ..adapters.storage.files import data_lock, write_atomic
+from ..adapters.storage.files import data_lock, to_json, write_atomic
 from ..core.sync import merge_json, merge_text
 from ..domain.timeutil import now_iso, parse_iso
+from .alerts import drop_emailed, emailed
 
 MAX_ATTEMPTS = 5
 PAUSE = (1, 5)          # seconds to wait, at random, after the repo refused a push (another computer pushed)
@@ -64,6 +65,7 @@ def _bring_in_remote(remote):
                 else remote.read(theirs_ref, p) if p not in ours
                 else _combine(remote, p, remote.read("HEAD", p), remote.read(theirs_ref, p))
                 for p in ours | theirs}
+    _drop_emailed(contents, ours, theirs)
     remote.move_head_to_remote()
     for p, data in contents.items():
         target = remote.folder / p
@@ -75,6 +77,25 @@ def _bring_in_remote(remote):
         target.write_bytes(data)
     remote.commit_all(f"Combine changes ({now_iso()})", paths=sorted(contents))
     return sorted(theirs)
+
+
+def _is_alert(path):
+    return path.startswith("alerts/") and path.endswith(".json")
+
+
+def _drop_emailed(contents, ours, theirs):
+    """Our alerts that haven't reached the repo lose jobs that the repo's new alerts already told
+    about; an alert left with none isn't sent at all. Without this, a computer that couldn't push
+    its alert before another runner checked would email the same jobs a second time."""
+    told = emailed(json.loads(contents[p]) for p in theirs if _is_alert(p) and contents.get(p))
+    if not told:
+        return
+    for p in ours - theirs:
+        if _is_alert(p) and contents.get(p):
+            alert = json.loads(contents[p])
+            kept = drop_emailed(alert, told)
+            if kept is not alert:
+                contents[p] = None if kept is None else to_json(kept).encode("utf-8")
 
 
 def sync(remote, message=None, paths=DATA_PATHS):
