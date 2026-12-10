@@ -4,7 +4,7 @@ Finds new design jobs at companies that have sponsored H-1B visas, ranks them fo
 
 ## Set up
 
-You need Python 3.9 or newer and Git. On a Mac both come with Apple's Command Line Tools: if `git --version` offers to install them, say yes.
+You need Python 3.9 or newer and Git. On a Mac, Git comes with Apple's Command Line Tools (if `git --version` offers to install them, say yes), but the Python that comes with macOS can't reach some job sites: install Python from [python.org](https://www.python.org/downloads/) or with Homebrew (`brew install python`). If `python3` still opens macOS's own, run the installer with the version you installed, for example `python3.13 install.py`.
 
 ```bash
 git clone https://github.com/fazil78/job-alert.git

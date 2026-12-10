@@ -28,6 +28,13 @@ def problems():
     out = []
     if not sys.platform.startswith(("darwin", "linux")):
         out.append("Job Alert runs on macOS and Linux.")
+    import ssl
+    if ssl.OPENSSL_VERSION.startswith("LibreSSL"):
+        # macOS's own python3 (/usr/bin/python3): its old LibreSSL can't connect to some job sites
+        out.append("This is the Python that comes with macOS (" + sys.executable + "), which can't connect to "
+                   "some companies' job sites. Install Python from https://www.python.org/downloads/ or with "
+                   "Homebrew (brew install python), then run the installer with it, for example:  "
+                   "python3.13 install.py")
     git = shutil.which("git")
     if not git or subprocess.run([git, "--version"], capture_output=True).returncode:
         out.append("It needs Git. On a Mac, run:  xcode-select --install")
