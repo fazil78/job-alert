@@ -5,7 +5,7 @@ The core never touches these; the application layer calls them, and adapters/ im
 them (readers over HTTP, storage as JSON files; later GitHub and email). Anything that
 satisfies a Protocol can be swapped in, which is also how tests use fakes.
 """
-from typing import Iterator, Protocol
+from typing import Iterator, Optional, Protocol
 
 from .domain import CompanySource, Job
 from .settings import Settings
@@ -35,7 +35,7 @@ class Connectivity(Protocol):
 
 
 class BoardFinder(Protocol):
-    def find(self, company: CompanySource) -> CompanySource | None:
+    def find(self, company: CompanySource) -> Optional[CompanySource]:
         """Where the company's careers page points now, if that board returns jobs."""
 
 

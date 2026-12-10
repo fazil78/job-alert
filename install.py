@@ -9,11 +9,17 @@ Set up Job Alert on this computer (macOS or Linux). Run it from the folder you c
 Uses only Python's standard library. Everything goes in one folder in your account; no
 administrator password is needed. Running it again updates the app and keeps all data.
 """
-import argparse
-import shutil
-import subprocess
+# Written so that Python 2 can read it too, to say which Python to use (no f-strings here).
 import sys
-from pathlib import Path
+
+if sys.version_info < (3, 9):
+    sys.exit("Job Alert needs Python 3.9 or newer; this is Python %s. Run it with python3:\n\n"
+             "    python3 install.py\n" % sys.version.split()[0])
+
+import argparse  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -22,8 +28,6 @@ def problems():
     out = []
     if not sys.platform.startswith(("darwin", "linux")):
         out.append("Job Alert runs on macOS and Linux.")
-    if sys.version_info < (3, 10):
-        out.append(f"It needs Python 3.10 or newer; this is {sys.version.split()[0]}. Get it from https://www.python.org/downloads/")
     git = shutil.which("git")
     if not git or subprocess.run([git, "--version"], capture_output=True).returncode:
         out.append("It needs Git. On a Mac, run:  xcode-select --install")
@@ -31,24 +35,27 @@ def problems():
 
 
 def step(message):
-    print(f"- {message}", flush=True)
+    sys.stdout.write("- " + str(message) + "\n")
+    sys.stdout.flush()
 
 
 def install(base):
     venv = base / "venv"
     base.mkdir(parents=True, exist_ok=True)
-    step(f"Setting up in {base}")
+    step("Setting up in " + str(base))
     if not (venv / "bin" / "python").exists():
         subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
     python = str(venv / "bin" / "python")
     step("Installing the app (about a minute)")
+    subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade", "pip"],
+                   capture_output=True)                # older pips (macOS's Python 3.9) warn about the build
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:         # build from a copy: leaves the clone clean
         shutil.copytree(HERE / "jobalert", Path(tmp) / "jobalert", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(HERE / "pyproject.toml", tmp)
         subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade",
                         "--force-reinstall", "--no-deps", tmp], check=True)
-        subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", f"{tmp}[keychain]"], check=True)
+        subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", tmp + "[keychain]"], check=True)
     shutil.rmtree(base / "template", ignore_errors=True)
     shutil.copytree(HERE / "template", base / "template", ignore=shutil.ignore_patterns("__pycache__"))
     step("Preparing it to start quickly")
@@ -68,7 +75,7 @@ def main():
     args = p.parse_args()
     missing = problems()
     if missing:
-        sys.exit("Job Alert can't be set up yet:\n" + "\n".join(f"- {m}" for m in missing))
+        sys.exit("Job Alert can't be set up yet:\n" + "\n".join("- " + m for m in missing))
     if args.check:
         print("This computer has what Job Alert needs.")
         return

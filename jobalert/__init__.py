@@ -12,4 +12,10 @@ Dependencies point inward: app -> adapters/ports -> core -> domain. The core nev
 imports adapters or app.
 """
 
-__version__ = "0.2.10"
+import warnings
+
+# macOS's own Python 3.9 is built with LibreSSL; urllib3 warns about it on every start, but
+# HTTPS works (TLS 1.2), so the warning only clutters the logs.
+warnings.filterwarnings("ignore", message="urllib3 v2 only supports OpenSSL")
+
+__version__ = "0.2.11"

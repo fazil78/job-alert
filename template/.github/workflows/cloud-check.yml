@@ -37,8 +37,8 @@ jobs:
           python -u -m jobalert run --data . --where cloud ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
           echo "after=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Email new matches
-        # every alert, not only this run's: also sends any whose email job GitHub failed to start
-        # (seen Dec 3). One issue per alert, so nothing is sent twice.
-        run: python .github/scripts/notify.py --all
+        # this run's alert, then any recent one GitHub didn't send (its email run failed or
+        # never started). One issue per alert, so nothing is sent twice.
+        run: python .github/scripts/notify.py "${{ steps.run.outputs.before }}" "${{ steps.run.outputs.after }}"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
