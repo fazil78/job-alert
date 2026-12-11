@@ -55,13 +55,17 @@ const foundCell = (j, emails) => h('span', { class: 'nowrap' }, shortDay(j.found
 
 const tags = (list) => list.length ? h('div', { class: 'row' }, list.map((t) => h('span', { class: 'tag' }, tagText(t)))) : null;
 
+// when a check finished (older entries only know when it started); a check paused by sleep
+// (laptop closed at 4 PM, opened at 8 PM) finishes, and emails, long after it started
+const done = (r) => r.finished || r.at;
+const LONG_MS = 15 * 60 * 1000;
 function lastCheck(s) {
   if (s.check.running && s.check.waiting) return 'A check starts within a minute.';
   if (s.check.running) return s.check.total ? `Checking now: ${s.check.done} of ${s.check.total} companies.` : 'Checking now…';
   if (!s.last && !s.cloud) return 'No check has run yet.';
   const l = s.last;
   const next = s.paused ? ' Paused: no checks until you resume.' : l ? ` Next ${nextCheck(s)}.` : '';
-  return l ? `Last check ${when(l.at)} on this computer: ${plural(l.new, 'new job')}.${next}` : `Last check ${when(s.cloud.at)} in GitHub's cloud: ${plural(s.cloud.new, 'new job')}.${next}`;
+  return l ? `Last check ${when(done(l))} on this computer: ${plural(l.new, 'new job')}.${next}` : `Last check ${when(done(s.cloud))} in GitHub's cloud: ${plural(s.cloud.new, 'new job')}.${next}`;
 }
 export function nextCheck(s) {
   const at = new Date(new Date(s.last_laptop || s.last?.at || 0).getTime() + s.hours * 36e5);
@@ -121,7 +125,7 @@ export async function jobs(main, ctx) {
           h('td', { class: 'jobcell' }, h('div', { class: 'stack g4' }, h('a', { class: 'jobtitle', href: `#/job/${encodeURIComponent(j.key)}` }, j.title),
             h('span', { class: 'muted s13' }, j.reason), tags(j.tags))),
           h('td', {}, h('div', { class: 'stack g4' }, h('span', {}, j.company), j.industries.length > 0 && h('span', { class: 'muted s13' }, j.industries.slice(0, 2).join(' · ')))),
-          h('td', {}, j.locations.slice(0, 2).join('; ') + (j.locations.length > 2 ? ` and ${j.locations.length - 2} more` : '') || 'Not stated'),
+          h('td', { class: 'place' }, j.locations.slice(0, 2).join('; ') + (j.locations.length > 2 ? ` and ${j.locations.length - 2} more` : '') || 'Not stated'),
           h('td', { class: `nowrap${j.posted_day ? '' : ' muted'}` }, postedText(j)),
           h('td', { class: 'nowrap' }, foundCell(j, data.emails)),
           h('td', {}, select(data.statuses.map((x) => [x, x]), j.status, (x) => change(j, x), { 'aria-label': `Status for ${j.title}` }))))))
@@ -225,7 +229,7 @@ export async function companies(main, ctx) {
       toast(r.started ? `Re-reading ${c.name}'s careers page.` : 'A re-check is already running.');
       ctx.refresh();
     }));
-    out.push(b('Industry', () => editTags(c), 'Change industries'));
+    out.push(b('Edit industry', () => editTags(c), 'Edit industry'));
     if (c.merged) out.push(b('Undo merge', () => act({ action: 'unmerge', name: c.merged, other: c.name }, 'They\'re separate again.')));
     if (where === 'attention') out.push(b('Move to defunct', () => act({ action: 'defunct', name: c.name }, `${c.name} was moved to Defunct.`, { action: 'include', name: c.name })));
     else if (c.added) out.push(b('Remove', () => act({ action: 'remove', name: c.name }, `${c.name} was removed.`)));
@@ -345,13 +349,13 @@ export async function activity(main, ctx) {
   ctx.title('Activity');
   const ok = (w) => data.runs.find((r) => r.where === w && r.status === 'ok'), mine = ok('laptop'), cloud = ok('cloud');
   const runs = h('div', { class: 'scroll' });
-  const cols = [{ label: 'When', key: (r) => r.at, first: 'desc', descText: 'newest first', ascText: 'oldest first' },
+  const cols = [{ label: 'Finished', key: (r) => done(r), first: 'desc', descText: 'newest first', ascText: 'oldest first' },
     { label: 'Where', key: (r) => r.where === 'cloud' ? 'GitHub cloud' : 'Computer' },
     { label: 'Companies checked', key: (r) => r.checked ?? 0, first: 'desc', descText: 'most first', ascText: 'fewest first' },
     { label: 'New jobs', key: (r) => r.status === 'ok' ? r.new : '', first: 'desc', descText: 'most first', ascText: 'fewest first' },
     { label: 'Result', key: (r) => result(r) }];
   const drawRuns = () => fill(runs, data.runs.length ? h('table', {}, sortHead(cols, av.sort, drawRuns),
-    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(r.at)), h('td', { class: 'nowrap' }, r.where === 'cloud' ? 'GitHub cloud' : 'Computer'), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r))))))
+    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(done(r)), r.finished && new Date(r.finished) - new Date(r.at) > LONG_MS && h('div', { class: 'muted s13' }, `started ${when(r.at)}`)), h('td', { class: 'nowrap' }, r.where === 'cloud' ? 'GitHub cloud' : 'Computer'), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r))))))
     : h('div', { class: 'empty' }, 'No checks yet.'));
   const card = (k, v, d) => h('section', { class: 'card' }, h('span', { class: 'muted s13' }, k), h('span', { class: 'big' }, v), h('span', { class: 's14' }, d));
   const usage = h('div', { class: 'stack' }, h('div', {}, button('Check this month\'s use', async () => {
@@ -361,8 +365,8 @@ export async function activity(main, ctx) {
   fill(main, h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, 'Activity'), checkNow(ctx)),
     s.check.running && h('section', { class: 'card' }, h('h2', {}, 'Checking now'), h('p', { class: 's14', role: 'status' }, s.check.total ? `${s.check.done} of ${s.check.total} companies` : 'Starting…'), bar(s.check.total ? s.check.done / s.check.total : 0, 'Check progress')),
     h('div', { class: 'cards' },
-      card('Last check · this computer', mine ? when(mine.at) : 'None yet', mine ? `${plural(mine.checked, 'company', 'companies')}, ${plural(mine.new, 'new job')}${mine.emailed ? ', emailed' : ''}.` : ''),
-      data.storage === 'github' && card('Last cloud check', cloud ? when(cloud.at) : 'None yet', cloud ? `${plural(cloud.checked, 'company', 'companies')}, ${plural(cloud.new, 'new job')}${cloud.skipped ? `. ${cloud.skipped} skipped because they block cloud checks; this computer checks those` : ''}.` : 'Runs once a night if this computer hasn\'t checked for 12 hours.'),
+      card('Last check · this computer', mine ? when(done(mine)) : 'None yet', mine ? `${plural(mine.checked, 'company', 'companies')}, ${plural(mine.new, 'new job')}${mine.emailed ? ', emailed' : ''}.` : ''),
+      data.storage === 'github' && card('Last cloud check', cloud ? when(done(cloud)) : 'None yet', cloud ? `${plural(cloud.checked, 'company', 'companies')}, ${plural(cloud.new, 'new job')}${cloud.skipped ? `. ${cloud.skipped} skipped because they block cloud checks; this computer checks those` : ''}.` : 'Runs once a night if this computer hasn\'t checked for 12 hours.'),
       card('Next check', data.paused ? 'Paused' : s.check.running ? 'Running now' : cap(nextCheck({ ...s, last_laptop: data.last_laptop })), data.paused ? 'Resume in Settings.' : `${data.hours === 1 ? 'Every hour' : `Every ${data.hours} hours`} while this computer is on. Change it in Settings.`)),
     data.storage === 'github' && h('section', { class: 'card' }, h('h2', {}, 'GitHub\'s free cloud minutes'), h('p', { class: 's14' }, 'The cloud check and the emails use GitHub\'s free monthly minutes. Job Alert uses a small share. You\'re warned if less than 10% is left.'), usage),
     h('h2', {}, 'Recent checks'),

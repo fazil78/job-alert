@@ -33,8 +33,31 @@ def strip_html(html):
     return " ".join(description_text(html).split())
 
 
+_MD_HEADING = re.compile(r"^#{1,6}(?:\s+|$)")
+_MD_BULLET = re.compile(r"^[*\-+]\s+")
+_MD_BOLD = re.compile(r"\*\*(.+?)\*\*|__(.+?)__")
+
+
+def _text_lines(text):
+    """Plain text (some sites send Markdown, like Autodesk's): one line per paragraph, heading
+    and list item, as for HTML. "## Heading" loses its marks; "* item" becomes "• item"."""
+    out = []
+    for line in unescape(text or "").replace("\r", "").split("\n"):
+        line = " ".join(line.split())
+        if not line:
+            continue
+        line = _MD_BULLET.sub("• ", _MD_HEADING.sub("", line))
+        if not line:                                   # a bare "##"
+            continue
+        out.append(_MD_BOLD.sub(lambda m: m.group(1) or m.group(2), line))
+    return "\n".join(out)
+
+
 def description_text(html):
-    """HTML -> plain text, with a line break after each paragraph, heading and list item."""
+    """HTML -> plain text, with a line break after each paragraph, heading and list item.
+    Text with no HTML in it keeps its own line breaks."""
+    if not _TAG.search(unescape(html or "")):          # some send HTML escaped (Greenhouse)
+        return _text_lines(html)
     text = re.sub(r"\s+", " ", unescape(html or ""))
     text = unescape(re.sub(r"<[^>]+>", " ", _BLOCK_END.sub("\n", text)))
     return "\n".join(line for line in (" ".join(x.split()) for x in text.split("\n")) if line)

@@ -23,7 +23,8 @@ MAX_BODY = 1_000_000
 STATIC = Path(__file__).parent / "static"
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          **{f"/{n}.js": (f"{n}.js", "text/javascript") for n in ("lib", "screens", "settings", "setup")}, "/app.css": ("app.css", "text/css"),
-         "/icon.svg": ("icon.svg", "image/svg+xml")}
+         "/icon.svg": ("icon.svg", "image/svg+xml"),
+         "/chevron.svg": ("chevron.svg", "image/svg+xml")}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 

@@ -5,12 +5,13 @@ version managed to read: a description run together into one paragraph, or no pl
 date (pages whose job data the reader missed). Each open, listed job is looked at once more:
     - a one-paragraph description is fetched again and kept if the new one has its sections;
     - a missing place or posted date is looked up again; Workday jobs get their full places.
+(0.2.9 did this as REPAIR "1"; 0.2.15 does it again, as "2", for descriptions sent as plain text.)
 The job is then marked with REPAIR, so it isn't looked at again. Bump REPAIR when a later reader
 fix should be applied to stored jobs too. Only the computer does this: the cloud is often refused.
 """
 from ..domain import Job
 
-REPAIR = "1"
+REPAIR = "2"      # 2 (0.2.15): plain-text descriptions (Autodesk's Markdown) were flattened
 ONE_BLOCK_CHARS = 600            # longer than this with no line breaks: run together
 FULL_PLACES = ("workday",)       # lists that give a short place name; the job itself says more
 

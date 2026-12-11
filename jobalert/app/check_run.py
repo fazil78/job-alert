@@ -52,6 +52,8 @@ class RunReport:
         out = {"version": __version__, "status": self.status, "checked": self.checked, "new": len(self.new_matches),
                "low_score": len(self.low_score), "failed": len(self.failed), "skipped": len(self.skipped),
                "broken": len(self.broken)}
+        if self.finished:                 # "at" is when it started; a check paused by sleep finishes much later
+            out["finished"] = self.finished
         if self.skipped:
             out["skipped_names"] = sorted(self.skipped)
         if self.failed:

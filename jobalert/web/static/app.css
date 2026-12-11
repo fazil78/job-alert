@@ -9,7 +9,9 @@ a { color: #1F4FBF } a:hover { color: #163A8C }
 h1:focus, main:focus { outline: 0 }
 button, input, select, textarea { font: inherit; color: inherit }
 input, select, textarea { font-size: 14px; border: 1px solid #C9C8C3; border-radius: 8px; background: #fff; min-height: 40px; padding: 0 12px; max-width: 100% }
-select { text-align: center; text-align-last: center }        /* the open list is macOS's menu: centred text sits closer to it */
+/* dropdowns: our own down chevron, as far from the right edge as the text is from the left */
+select { -webkit-appearance: none; appearance: none; text-align: left; padding: 0 36px 0 12px; background: #fff url("/chevron.svg") no-repeat right 12px center / 12px 12px; cursor: pointer }
+select:disabled { cursor: default; opacity: .6 }
 textarea { padding: 10px 12px; resize: vertical; width: 100% }
 input[type=radio], input[type=checkbox] { min-height: 0; width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: #1F4FBF }
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #C9C8C3; background: #fff; color: #1B1B1A; font-size: 14px; cursor: pointer; text-decoration: none }
@@ -22,7 +24,7 @@ button.info { all: unset; cursor: pointer; display: inline-flex; align-items: ce
 .infopop p { margin: 0 0 8px } .infopop p:last-child { margin-bottom: 0 } .infopop ul { margin: 4px 0 8px; padding-left: 18px } .infopop li { margin: 4px 0 } .infopop .more { all: unset; cursor: pointer; color: #1F4FBF; text-decoration: underline } .infopop .more:focus-visible { outline: 2px solid #1F4FBF }
 .danger { color: #9A1B1B; border-color: #D9A5A5 }
 .link { border: 0; background: none; padding: 0; min-height: 0; color: #1F4FBF; text-decoration: underline; font: inherit }
-.small { min-height: 34px; padding: 0 10px; font-size: 13px }
+.small { min-height: 34px; padding: 0 10px; font-size: 13px; white-space: nowrap }
 .muted { color: #5A5A57 } .s13 { font-size: 13px } .s14 { font-size: 14px } .b { font-weight: 600 }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 .loading { padding: 48px 24px; color: #5A5A57 }
@@ -54,7 +56,8 @@ th { text-align: left; color: #5A5A57; font-size: 13px; font-weight: 600; paddin
 th button.sort { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; border-radius: 6px; padding: 2px 4px; margin: -2px -4px } th button.sort:hover { color: #1B1B1A; background: #F1F0EC } th button.sort:focus-visible { outline: 2px solid #1F4FBF; outline-offset: 2px }
 th button.sort .arrows { font-size: 11px; color: #A3A29D } th button.sort.on { color: #1B1B1A } th button.sort.on .arrows { color: #1F4FBF }
 td { padding: 14px 16px; border-top: 1px solid #ECEBE7; vertical-align: top; color: #3D3D3B; overflow-wrap: anywhere }
-td.jobcell { min-width: 320px } td select { min-height: 36px; padding: 0 8px } td.nowrap, th.nowrap { white-space: nowrap }
+td button, td select { overflow-wrap: normal; white-space: nowrap }       /* never "Exclud|e" */
+td.jobcell { min-width: 280px } td.place { min-width: 120px } td select { min-height: 36px; padding: 0 30px 0 10px; background-position: right 10px center } td.nowrap, th.nowrap { white-space: nowrap }
 .jobtitle { font-weight: 600; font-size: 15px }
 .fit { display: inline-block; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 13px; white-space: nowrap; background: #F1F0EC; color: #3D3D3B }
 .fit.strong { background: #E6F4EA; color: #1E6B3A } .fit.good { background: #E8EEFB; color: #1D47A8 }
