@@ -337,7 +337,8 @@ function result(r) {
   const bits = [];
   if (r.skipped) bits.push(`${r.skipped} skipped (too many requests; tried next time)`);
   if (r.failed) bits.push(`${r.failed} failed${r.failed_names?.length ? `: ${r.failed_names.slice(0, 3).join(', ')}` : ''}`);
-  return `${bits.length ? bits.join('. ') : 'OK'}${r.emailed ? '. Emailed' : r.new ? '' : '. Nothing new'}`;
+  const end = (t) => t.replace(/\.$/, '');          // a name like "Lendica Corp." already ends the sentence
+  return `${bits.length ? bits.map(end).join('. ') : 'OK'}${r.emailed ? '. Emailed' : r.new ? '' : '. Nothing new'}`;
 }
 export async function activity(main, ctx) {
   const data = await get('activity'), s = ctx.state;
@@ -350,7 +351,7 @@ export async function activity(main, ctx) {
     { label: 'New jobs', key: (r) => r.status === 'ok' ? r.new : '', first: 'desc', descText: 'most first', ascText: 'fewest first' },
     { label: 'Result', key: (r) => result(r) }];
   const drawRuns = () => fill(runs, data.runs.length ? h('table', {}, sortHead(cols, av.sort, drawRuns),
-    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(r.at)), h('td', {}, r.where === 'cloud' ? 'GitHub cloud' : 'Computer'), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r))))))
+    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(r.at)), h('td', { class: 'nowrap' }, r.where === 'cloud' ? 'GitHub cloud' : 'Computer'), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r))))))
     : h('div', { class: 'empty' }, 'No checks yet.'));
   const card = (k, v, d) => h('section', { class: 'card' }, h('span', { class: 'muted s13' }, k), h('span', { class: 'big' }, v), h('span', { class: 's14' }, d));
   const usage = h('div', { class: 'stack' }, h('div', {}, button('Check this month\'s use', async () => {

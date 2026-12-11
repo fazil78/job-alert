@@ -2,6 +2,7 @@
 from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from ..core.place_text import readable_places
 from ..domain.posted import local_day, posted_day
 from .check_run import RunReport
 
@@ -47,7 +48,7 @@ def alert_from_report(report: RunReport, email_days=0, zone=timezone.utc):
         "low_jobs": [key(s.job) for s in low],
         "top": [{"key": key(s.job), "title": s.job.title, "company": s.job.company, "fit": s.label, "why": s.reason,
                  "score": s.score, "url": s.job.url,
-                 "location": ", ".join(list(s.job.locations[:2]) + s.extra_locations[:1]),
+                 "location": "; ".join(readable_places(list(s.job.locations[:2]) + list(s.extra_locations[:1]))),
                  "posted": posted(s), "found": _short(found),
                  "new_company": s.job.company in report.first_fetch}
                 for s in new[:TOP]],

@@ -177,6 +177,12 @@ export async function settings(main, ctx) {
       card('about', 'About Job Alert', h('p', { class: 's14' }, u.available ? `Version ${u.available} is available (you have ${s.version}). Your jobs and settings are kept.` : `Version ${s.version}. This is the newest version we know of.`),
         u.state === 'running' && h('p', { class: 's14', role: 'status' }, `Updating: ${u.message}…`), u.state === 'failed' && banner('bad', u.message),
         u.available && u.state !== 'running' && h('div', {}, button(u.state === 'failed' ? 'Try again' : 'Update now', async () => { await post('update_now'); await reload(); }, { class: 'primary' })),
+        !u.available && u.state !== 'running' && h('div', {}, button('Check for updates', async () => {
+          const r = await post('check_updates');
+          if (!r.ok) return toast('Couldn\'t reach GitHub. Try again when you\'re online.');
+          if (!r.available) return toast(`You have the newest version (${s.version}).`);
+          await reload();
+        })),
         h('h3', {}, 'Uninstall'), h('p', { class: 's14' }, `Removes Job Alert from this computer: its schedule, launcher${github ? ' and saved token. Your repository and everything in it stays on GitHub. Job Alert is also paused, so the cloud check stops checking and emailing.' : '. Your jobs stay in a folder on this computer.'}`),
         h('div', {}, button('Uninstall from this computer', async () => {
           if (!await ask({ title: 'Uninstall Job Alert from this computer?', yes: 'Uninstall', danger: true, body: h('p', {}, 'Checks stop, and this page stops working. Your jobs, statuses and notes are kept.') })) return;

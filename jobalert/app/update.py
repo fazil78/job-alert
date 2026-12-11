@@ -1,6 +1,6 @@
 """Use case: "Update available" and the one-click update (FR10).
 
-The check runs once a day with the schedule and its result is kept in install.json. The button
+The check runs with each hourly wake-up of the schedule and its result is kept in install.json. The button
 starts `python -m jobalert update` as its own process, because the update restarts the web server.
 The update waits for a running check to finish, then runs the new version's own install.py."""
 import os
@@ -21,22 +21,24 @@ from ..domain.timeutil import now_iso, parse_iso
 from .scheduled import github_remote
 from .sync import sync
 
-CHECK_EVERY_HOURS = 24
+CHECK_EVERY_HOURS = 0.5      # every hourly wake-up (GitHub allows 60 lookups an hour); not twice in a burst of wake-ups
 WAIT_FOR_CHECK_SECONDS = 45 * 60
 STALE_MINUTES = 75          # an update still "running" after this long died
 
 
 def check_for_update(install, updates=None, now=None, every_hours=CHECK_EVERY_HOURS):
-    """Once a day (or every_hours): remember the newest version. Never raises (being offline is normal)."""
+    """At most every every_hours (0: now): remember the newest version. Returns False if GitHub
+    couldn't be reached, else True. Never raises (being offline is normal)."""
     now = now or now_iso()
     last = install.info().get("update_checked", "")
-    if last and parse_iso(now) - parse_iso(last) < timedelta(hours=every_hours):
-        return
+    if every_hours and last and parse_iso(now) - parse_iso(last) < timedelta(hours=every_hours):
+        return True
     try:
         release = (updates or Updates()).newer_than(__version__)
     except Exception:
-        return
+        return False
     install.save(update_checked=now, update_version=release.version if release else "")
+    return True
 
 
 def available(install):

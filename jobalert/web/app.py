@@ -25,6 +25,7 @@ from ..app.restore import restore
 from ..app.scheduled import github_remote
 from ..app.status import FREE_MINUTES, check_status
 from ..app.sync import sync, sync_problem, sync_record
+from ..core.place_text import readable_places
 from ..core import health
 from ..core.filtering import FilterConfig
 from ..core.health import CompanyHealth
@@ -235,7 +236,7 @@ class App:
     def _row(self, company, jid, r, statuses, industries, names, first_read=None, zone=None):
         key = job_key(company, jid)
         return {**self._dates(company, r, first_read or self._first_read(), zone or self._zone()),"key": key, "title": r.get("title", ""), "company": names(company), "url": r.get("url", ""),
-                "industries": list(industries(company)), "locations": r.get("locations", []),
+                "industries": list(industries(company)), "locations": readable_places(r.get("locations", [])),
                 "seen": r.get("matched_at") or r.get("first_seen", ""), "label": r.get("fit_label", ""),
                 "reason": r.get("fit_reason", ""), "score": r.get("score", 0), "low": bool(r.get("low_score")),
                 "status": statuses.get(key, {}).get("status", "New"), "closed": r.get("closed", ""),
@@ -517,7 +518,7 @@ class App:
             key = job_key(c, j)
             st = statuses.get(key, {})
             w.writerow([_safe(x) for x in (
-                r.get("title", ""), c, "; ".join(r.get("locations", [])), r.get("fit_label", ""), r.get("score", ""),
+                r.get("title", ""), c, "; ".join(readable_places(r.get("locations", []))), r.get("fit_label", ""), r.get("score", ""),
                 st.get("status", "New"), st.get("at", "")[:10],
                 "; ".join(f"{h['status']} {h['at'][:10]}" for h in st.get("history", [])),
                 notes.get(key, {}).get("text", ""), r.get("first_seen", "")[:10], r.get("closed", "")[:10], r.get("url", ""))])
@@ -672,6 +673,11 @@ class App:
         return {"ok": True}
 
     # ---- the app itself ----------------------------------------------------------------------
+    def check_updates(self):
+        """The Check for updates button: look now instead of waiting for the daily look."""
+        reached = update.check_for_update(self.install, every_hours=0)
+        return {"ok": reached, "available": update.available(self.install)}
+
     def update_now(self):
         return {"ok": True, "started": update.start(self.install)}
 

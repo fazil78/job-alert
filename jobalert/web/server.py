@@ -32,7 +32,7 @@ READS = {"state", "github_status", "jobs", "job", "companies", "reader_prompt", 
          "get_settings", "export_settings", "export_csv", "restore_points", "first_run_state"}
 ACTIONS = {"sync", "check_now", "set_status", "set_note", "set_window", "company_action", "recheck", "save_settings", "pause",
            "import_settings", "check_token", "connect_github", "replace_token", "switch_to_local", "start_over",
-           "send_test", "restore", "setup_save", "first_run", "finish_setup", "update_now", "uninstall"}
+           "send_test", "restore", "setup_save", "first_run", "finish_setup", "check_updates", "update_now", "uninstall"}
 
 
 def make_handler(app, version, seen):
