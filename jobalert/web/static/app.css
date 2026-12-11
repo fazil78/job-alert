@@ -9,6 +9,7 @@ a { color: #1F4FBF } a:hover { color: #163A8C }
 h1:focus, main:focus { outline: 0 }
 button, input, select, textarea { font: inherit; color: inherit }
 input, select, textarea { font-size: 14px; border: 1px solid #C9C8C3; border-radius: 8px; background: #fff; min-height: 40px; padding: 0 12px; max-width: 100% }
+select { text-align: center; text-align-last: center }        /* the open list is macOS's menu: centred text sits closer to it */
 textarea { padding: 10px 12px; resize: vertical; width: 100% }
 input[type=radio], input[type=checkbox] { min-height: 0; width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: #1F4FBF }
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #C9C8C3; background: #fff; color: #1B1B1A; font-size: 14px; cursor: pointer; text-decoration: none }
@@ -16,7 +17,7 @@ button:hover, .button:hover { background: #F6F5F2; color: #1B1B1A }
 button:disabled { opacity: .55; cursor: default }
 .primary { background: #1F4FBF; border-color: #1F4FBF; color: #fff; font-weight: 600 } .primary:hover { background: #163A8C; color: #fff }
 .button.big { min-height: 48px; padding: 0 24px; font-size: 16px; border-radius: 10px }
-.info { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 4px; border-radius: 50%; color: #5A5A57; font-size: 15px; line-height: 1; vertical-align: -2px } .info:hover, .info[aria-expanded=true] { color: #1F4FBF; background: #EEF2FC } .info:focus-visible { outline: 2px solid #1F4FBF; outline-offset: 1px }
+button.info { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 4px; border-radius: 50%; color: #5A5A57; font-size: 15px; line-height: 1; vertical-align: -2px } button.info:hover, button.info[aria-expanded=true] { color: #1F4FBF; background: #EEF2FC } button.info:focus-visible { outline: 2px solid #1F4FBF; outline-offset: 1px }
 .infopop:focus { outline: none } .infopop { position: fixed; z-index: 30; background: #fff; color: #1B1B1A; border: 1px solid #D9D8D3; border-radius: 10px; box-shadow: 0 6px 24px #0002; padding: 12px 14px; font-size: 14px; line-height: 1.45; max-height: calc(100vh - 16px); overflow-y: auto; white-space: normal; font-weight: 400; text-align: left }
 .infopop p { margin: 0 0 8px } .infopop p:last-child { margin-bottom: 0 } .infopop ul { margin: 4px 0 8px; padding-left: 18px } .infopop li { margin: 4px 0 } .infopop .more { all: unset; cursor: pointer; color: #1F4FBF; text-decoration: underline } .infopop .more:focus-visible { outline: 2px solid #1F4FBF }
 .danger { color: #9A1B1B; border-color: #D9A5A5 }
