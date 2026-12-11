@@ -1,0 +1,79 @@
+{
+ "company": "Acme",
+ "jobs": {
+  "1": {
+   "by": "0.2.7",
+   "filter_reasons": [
+    "title matches \"product designer\"",
+    "asks for 4+ years",
+    "onsite in US"
+   ],
+   "first_seen": "2026-11-01T10:00:00Z",
+   "fit_label": "Strong fit",
+   "fit_reason": "Matches B2B, payments · Finance & fintech (your #1 industry)",
+   "last_seen": "2026-11-03T10:00:00Z",
+   "locations": [
+    "Austin, TX"
+   ],
+   "low_score": false,
+   "matched": true,
+   "posted": "2026-10-31",
+   "rank_lower": false,
+   "repost_hint": "",
+   "requisition_id": "",
+   "score": 10.0,
+   "score_why": [
+    "title matches \"product designer\"",
+    "asks for 4+ years",
+    "onsite in US",
+    "Fit words found: B2B, payments",
+    "fit word \"B2B\": +3",
+    "fit word \"payments\": +3",
+    "industry \"Finance & fintech\" (your #1): +4",
+    "Score: 10 (Strong fit)"
+   ],
+   "shown_because_new_company": true,
+   "tags": [],
+   "title": "Product Designer",
+   "url": "https://acme.example/1"
+  },
+  "2": {
+   "by": "0.2.7",
+   "closed": "2026-11-03T10:00:00Z",
+   "filter_reasons": [
+    "title matches \"product designer\"",
+    "asks for 4+ years",
+    "onsite in US"
+   ],
+   "first_seen": "2026-11-01T10:00:00Z",
+   "fit_label": "Strong fit",
+   "fit_reason": "Matches B2B, payments · Finance & fintech (your #1 industry)",
+   "last_seen": "2026-11-01T10:00:00Z",
+   "locations": [
+    "Austin, TX"
+   ],
+   "low_score": false,
+   "matched": true,
+   "missing_since": "2026-11-02T10:00:00Z",
+   "posted": "2026-10-30",
+   "rank_lower": false,
+   "repost_hint": "",
+   "requisition_id": "",
+   "score": 10.0,
+   "score_why": [
+    "title matches \"product designer\"",
+    "asks for 4+ years",
+    "onsite in US",
+    "Fit words found: B2B, payments",
+    "fit word \"B2B\": +3",
+    "fit word \"payments\": +3",
+    "industry \"Finance & fintech\" (your #1): +4",
+    "Score: 10 (Strong fit)"
+   ],
+   "shown_because_new_company": true,
+   "tags": [],
+   "title": "Senior Product Designer",
+   "url": "https://acme.example/2"
+  }
+ }
+}

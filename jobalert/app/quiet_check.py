@@ -8,9 +8,11 @@ because a company can move to a new board and leave the old one up:
   board is asked directly; if it still returns jobs the company is just quiet, otherwise it
   needs a reader
 - the site says "too many requests"                  -> tried again next week
+A company that had been failing and now reads fine loses its failed days, so it's no longer
+listed as "couldn't be checked" (no need to wait for the next full check).
 The "Full check" button runs this for every company now, and the per-company button for one.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..core import health
 from ..core.health import CompanyHealth
@@ -26,6 +28,7 @@ class QuietReport:
     needs_reader: list = field(default_factory=list)   # careers page points to no board we can read
     unchanged: list = field(default_factory=list)
     skipped: list = field(default_factory=list)        # rate-limited: tried again next week
+    working_again: list = field(default_factory=list)  # had been failing; reads fine now
 
 
 def _still_works(source, company):
@@ -60,7 +63,8 @@ def quiet_check(store, catalog, finder, source, now=None, only=None, everyone=Fa
             continue
         h = healths[name]
         h.last_quiet_check = at
-        if found is None and _still_works(source, company):
+        works, board = (_still_works(source, company) if found is None else None), company
+        if found is None and works:
             h.needs_reader = False
             report.unchanged.append(name)
         elif found is None:
@@ -70,9 +74,16 @@ def quiet_check(store, catalog, finder, source, now=None, only=None, everyone=Fa
             h.needs_reader = False
             moves[name] = {"source": found.source, "detail": found.detail}
             report.moved[name] = f"{found.source} {found.detail}"
+            board = replace(company, source=found.source, detail=found.detail)
         else:
             h.needs_reader = False
             report.unchanged.append(name)
+        if h.failed_days:      # it failed in recent checks: if it reads now, it's no longer "couldn't be checked"
+            if works is None:
+                works = _still_works(source, board)
+            if works:
+                h.failed_days = []
+                report.working_again.append(name)
         updated[name] = h.to_dict()
         report.checked.append(name)
         if progress:

@@ -19,3 +19,7 @@ No administrator password is needed. Afterwards, open **Job Alert** with Command
 - **Update:** press **Update now** when Job Alert offers a new version. Your jobs and settings are kept.
 - **Remove:** `python3 install.py --uninstall`. Your data stays unless you add `--delete-data`.
 - **How jobs are ranked:** [how scoring works](docs/how-scoring-works.md).
+
+## Contribute
+
+Found a company it misses, or a site it reads wrong? Ask Claude (Claude Code) in this folder to fix it and send a pull request. [CLAUDE.md](CLAUDE.md) tells it how to make the change, which tests to run and how to send it. The maintainer reviews it and includes it in the next update.

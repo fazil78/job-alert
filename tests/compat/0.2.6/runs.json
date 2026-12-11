@@ -1,0 +1,39 @@
+{
+ "history": [
+  {
+   "at": "2026-11-01T10:00:00Z",
+   "broken": 0,
+   "checked": 2,
+   "failed": 0,
+   "low_score": 0,
+   "new": 3,
+   "skipped": 0,
+   "status": "ok",
+   "where": "laptop"
+  },
+  {
+   "at": "2026-11-02T10:00:00Z",
+   "broken": 0,
+   "checked": 2,
+   "failed": 0,
+   "low_score": 0,
+   "new": 1,
+   "skipped": 0,
+   "status": "ok",
+   "where": "laptop"
+  },
+  {
+   "at": "2026-11-03T10:00:00Z",
+   "broken": 0,
+   "checked": 2,
+   "failed": 0,
+   "low_score": 0,
+   "new": 0,
+   "skipped": 0,
+   "status": "ok",
+   "where": "laptop"
+  }
+ ],
+ "last_cloud": "",
+ "last_laptop": "2026-11-03T10:00:00Z"
+}

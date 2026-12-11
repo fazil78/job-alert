@@ -1,0 +1,80 @@
+{
+ "company": "Beta",
+ "jobs": {
+  "7": {
+   "by": "0.2.9",
+   "filter_reasons": [
+    "title matches \"product designer\"",
+    "asks for 4+ years",
+    "onsite in US"
+   ],
+   "first_seen": "2026-11-01T10:00:00Z",
+   "fit_label": "Strong fit",
+   "fit_reason": "Matches B2B, payments · Finance & fintech (your #1 industry)",
+   "last_seen": "2026-11-03T10:00:00Z",
+   "locations": [
+    "Austin, TX"
+   ],
+   "low_score": false,
+   "matched": true,
+   "posted": "2026-10-30",
+   "rank_lower": false,
+   "repaired": "1",
+   "repost_hint": "",
+   "requisition_id": "",
+   "score": 12.0,
+   "score_why": [
+    "title matches \"product designer\"",
+    "asks for 4+ years",
+    "onsite in US",
+    "Fit words found: B2B, payments",
+    "fit word \"B2B\": +3",
+    "fit word \"payments\": +3",
+    "\"payments\" is in the title: +2",
+    "industry \"Finance & fintech\" (your #1): +4",
+    "Score: 12 (Strong fit)"
+   ],
+   "shown_because_new_company": true,
+   "tags": [],
+   "title": "Product Designer, Payments",
+   "url": "https://beta.example/7"
+  },
+  "8": {
+   "by": "0.2.9",
+   "filter_reasons": [
+    "title matches \"product designer\"",
+    "asks for 4+ years",
+    "onsite in US"
+   ],
+   "first_seen": "2026-11-02T10:00:00Z",
+   "fit_label": "Strong fit",
+   "fit_reason": "Matches B2B, payments · Finance & fintech (your #1 industry)",
+   "last_seen": "2026-11-03T10:00:00Z",
+   "locations": [
+    "Austin, TX"
+   ],
+   "low_score": false,
+   "matched": true,
+   "posted": "2026-10-30",
+   "rank_lower": false,
+   "repaired": "1",
+   "repost_hint": "",
+   "requisition_id": "",
+   "score": 10.0,
+   "score_why": [
+    "title matches \"product designer\"",
+    "asks for 4+ years",
+    "onsite in US",
+    "Fit words found: B2B, payments",
+    "fit word \"B2B\": +3",
+    "fit word \"payments\": +3",
+    "industry \"Finance & fintech\" (your #1): +4",
+    "Score: 10 (Strong fit)"
+   ],
+   "shown_because_new_company": false,
+   "tags": [],
+   "title": "Lead Product Designer",
+   "url": "https://beta.example/8"
+  }
+ }
+}

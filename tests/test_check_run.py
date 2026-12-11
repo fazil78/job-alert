@@ -1,0 +1,235 @@
+"""Tests for the check run (jobalert/app/check_run.py), with fake adapters: no network.
+
+The fakes implement the ports in jobalert/ports.py, which is what makes the run testable."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from jobalert.adapters.storage import Store  # noqa: E402
+from jobalert.app import run_check  # noqa: E402
+from jobalert.domain import CompanySource, Job  # noqa: E402
+from jobalert.domain.errors import RateLimited  # noqa: E402
+
+DAY1, DAY2, DAY3, DAY4 = (f"2026-11-0{d}T10:00:00Z" for d in (1, 2, 3, 4))
+GOOD_DESC = "4+ years of experience in B2B payments design."
+
+
+def job(company, i, title="Product Designer", desc=GOOD_DESC, locs=("Austin, TX",)):
+    return Job(company, str(i), title, f"https://{company}.example/{i}", locs, "", desc)
+
+
+class FakeSource:
+    """JobSource: per-company job lists, errors, and descriptions served separately."""
+
+    def __init__(self, jobs=None, errors=None, descriptions=None):
+        self.jobs, self.errors, self.descriptions = jobs or {}, errors or {}, descriptions or {}
+        self.description_calls = []
+
+    def fetch(self, company, titles, seen_urls=frozenset()):
+        if company.name in self.errors:
+            raise self.errors[company.name]
+        return [j for j in self.jobs.get(company.name, []) if any(t in j.title.lower() for t in titles)]
+
+    def description(self, company, job):
+        self.description_calls.append(job.job_id)
+        return self.descriptions.get(job.job_id, "")
+
+    def about(self, company, job):
+        self.place_calls = getattr(self, "place_calls", 0) + 1
+        return {"locations": getattr(self, "places", {}).get(job.job_id, []),
+                "posted": getattr(self, "posted", {}).get(job.job_id, "")}
+
+
+class FakeCatalog:
+    def __init__(self, *names, shared=False):
+        self.list = [CompanySource(n, "fake", "" if shared else n, ("Finance & fintech",)) for n in names]
+
+    def companies(self):
+        return self.list
+
+
+class FakeConnectivity:
+    def __init__(self, online=True):
+        self._online = online
+
+    def online(self):
+        return self._online
+
+
+class CheckRunTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(self.tmp.name)
+        s = self.store.settings.get().changed("filters", titles=["product designer"])
+        self.store.settings.save(s.changed("scoring", fit_words=["B2B", "payments"],
+                                           industries=["Finance & fintech"]))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_(self, source, catalog, now, online=True):
+        return run_check(self.store, source, catalog, FakeConnectivity(online), now=now)
+
+    def test_first_run_finds_matches_second_finds_nothing_new(self):
+        source = FakeSource({"acme": [job("acme", 1), job("acme", 2, "Software Engineer")]})
+        r1 = self.run_(source, FakeCatalog("acme"), DAY1)
+        self.assertEqual([s.job.job_id for s in r1.new_matches], ["1"])
+        self.assertEqual(r1.first_fetch, ["acme"])
+        self.assertGreater(r1.new_matches[0].score, 0)
+        r2 = self.run_(source, FakeCatalog("acme"), DAY2)
+        self.assertEqual(r2.new_matches, [])
+        rec = self.store.jobs.of_company("acme")["1"]
+        self.assertTrue(rec["matched"])
+        self.assertIn("score_why", rec)                                   # details: breakdown and number
+        self.assertIn(rec["fit_label"], ("Strong fit", "Good fit", "Fair fit"))   # lists: the label
+        self.assertTrue(rec["fit_reason"].startswith("Matches "))
+        self.assertTrue(any("title matches" in r for r in rec["filter_reasons"]))
+        from jobalert.app import rescore
+        rescore(self.store, now=DAY2)                                      # re-scoring keeps the filter reasons
+        self.assertTrue(any("title matches" in r for r in self.store.jobs.of_company("acme")["1"]["score_why"]))
+        self.assertEqual(self.store.descriptions.get("acme", "1"), GOOD_DESC)
+        self.assertEqual(self.store.runs.get()["history"][-1]["new"], 0)
+        last = self.store.runs.get()["history"][-1]
+        self.assertEqual((last["at"], last["finished"]), (DAY2, r2.finished))    # started, and finished (shown)
+        self.assertGreaterEqual(last["finished"], last["at"])
+
+    def test_first_job_of_an_already_checked_company_is_not_labeled_new_company(self):
+        r1 = self.run_(FakeSource({"acme": []}), FakeCatalog("acme"), DAY1)
+        self.assertEqual(r1.first_fetch, ["acme"])                 # read for the first time, no jobs
+        r2 = self.run_(FakeSource({"acme": [job("acme", 1)]}), FakeCatalog("acme"), DAY2)
+        self.assertEqual(r2.first_fetch, [])
+        self.assertEqual(len(r2.new_matches), 1)
+        self.assertFalse(self.store.jobs.of_company("acme")["1"]["shown_because_new_company"])
+
+    def test_failed_or_skipped_first_check_still_counts_as_new_company_later(self):
+        for error in (ValueError("down"), RateLimited("429")):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as d:
+                store = Store(d)
+                store.settings.save(store.settings.get().changed("filters", titles=["product designer"]))
+                catalog, net = FakeCatalog("acme", "beta", "gamma"), FakeConnectivity()
+                run_check(store, FakeSource(errors={"acme": error}), catalog, net, now=DAY1)
+                r = run_check(store, FakeSource({"acme": [job("acme", 1)]}), catalog, net, now=DAY2)
+                self.assertEqual(r.first_fetch, ["acme"])
+                self.assertTrue(store.jobs.of_company("acme")["1"]["shown_because_new_company"])
+
+    def test_description_fetched_only_for_new_title_matches(self):
+        source = FakeSource({"acme": [job("acme", 1, desc=""), job("acme", 2, "Software Engineer", desc="")]},
+                            descriptions={"1": GOOD_DESC})
+        r = self.run_(source, FakeCatalog("acme"), DAY1)
+        self.assertEqual(source.description_calls, ["1"])
+        self.assertEqual(r.new_matches[0].filtered.years, (4, None))
+        self.run_(source, FakeCatalog("acme"), DAY2)
+        self.assertEqual(source.description_calls, ["1"])          # not fetched again
+
+    def test_missing_places_are_looked_up_once(self):
+        listed = [job("acme", 1, locs=()), job("acme", 2, locs=())]
+        source = FakeSource({"acme": listed})
+        self.run_(source, FakeCatalog("acme"), DAY1)                    # nothing found: both kept
+        self.assertTrue(self.store.jobs.of_company("acme")["1"]["matched"])
+        source.places = {"1": ["Mumbai"], "2": ["Austin, TX"]}
+        self.run_(source, FakeCatalog("acme"), DAY2)                    # stored jobs are filled in and re-judged
+        recs = self.store.jobs.of_company("acme")
+        self.assertEqual((recs["1"]["matched"], recs["1"]["locations"]), (False, ["Mumbai"]))
+        self.assertEqual((recs["2"]["matched"], recs["2"]["locations"]), (True, ["Austin, TX"]))
+        calls = source.place_calls
+        self.run_(source, FakeCatalog("acme"), DAY3)
+        self.assertEqual(source.place_calls, calls)
+        source.jobs["acme"] = listed + [job("acme", 3, locs=())]
+        self.assertEqual(recs["2"].get("posted", ""), "")
+        source.places["3"] = ["Pune"]
+        r = self.run_(source, FakeCatalog("acme"), DAY4)                # a new job abroad never shows up
+        self.assertEqual(r.new_matches, [])
+
+    def test_posted_date_from_the_job_page(self):
+        source = FakeSource({"acme": [job("acme", 1)]})
+        source.posted = {"1": "2026-10-30"}
+        self.run_(source, FakeCatalog("acme"), DAY1)
+        self.assertEqual(self.store.jobs.of_company("acme")["1"]["posted"], "2026-10-30")
+
+    def test_filters_drop_and_low_scores_split(self):
+        self.store.settings.save(self.store.settings.get().changed("scoring", low_score_threshold=6))
+        source = FakeSource({"acme": [job("acme", 1, locs=("London, UK",)),             # dropped: location
+                                      job("acme", 2, desc="4+ years of experience."),   # kept: industry only (4)
+                                      job("acme", 3)]})                                 # kept: B2B + payments + industry
+        r = self.run_(source, FakeCatalog("acme"), DAY1)
+        self.assertEqual([s.job.job_id for s in r.new_matches], ["3"])
+        self.assertEqual([s.job.job_id for s in r.low_score], ["2"])
+        self.assertNotIn("matched", self.store.jobs.of_company("acme")["1"])
+
+    def test_rate_limited_is_skipped_not_failed(self):
+        source = FakeSource(errors={"acme": RateLimited("429")})
+        r = self.run_(source, FakeCatalog("acme", "beta"), DAY1)
+        self.assertEqual(r.skipped, ["acme"])
+        self.assertEqual(r.failed, {})
+
+    def test_broken_after_three_days(self):
+        source = FakeSource({"beta": [], "gamma": []}, errors={"acme": ValueError("site changed")})
+        catalog = FakeCatalog("acme", "beta", "gamma")
+        for d in (DAY1, DAY2):
+            self.assertEqual(self.run_(source, catalog, d).broken, [])
+        r = self.run_(source, catalog, DAY3)
+        self.assertEqual(r.broken, ["acme"])
+        self.assertIn("site changed", r.failed["acme"])
+        # moved to Check yourself (no longer in the checked list): no longer reported as broken
+        self.assertEqual(self.run_(source, FakeCatalog("beta", "gamma"), DAY4).broken, [])
+
+    def test_connection_failure_counts_nothing(self):
+        source = FakeSource(errors={n: ConnectionError("down") for n in ("acme", "beta", "gamma")})
+        catalog = FakeCatalog("acme", "beta", "gamma")
+        for d in (DAY1, DAY2, DAY3, DAY4):
+            r = self.run_(source, catalog, d)
+        self.assertEqual(r.status, "connection_failure")
+        self.assertEqual(r.broken, [])
+
+    def test_progress_reports_each_company(self):
+        events = []
+        run_check(self.store, FakeSource({"acme": [], "beta": []}), FakeCatalog("acme", "beta"), FakeConnectivity(),
+                  now=DAY1, progress=lambda done, total, company, outcome, running, secs: events.append((done, total)))
+        self.assertEqual(sorted(events), [(1, 2), (2, 2)])
+
+    def test_shared_source_fetched_once(self):
+        catalog = FakeCatalog("amazon", "aws", shared=True)   # both use the same source
+        r = self.run_(FakeSource({"amazon": [job("amazon", 1)], "aws": [job("aws", 1)]}), catalog, DAY1)
+        self.assertEqual(r.checked, 1)
+
+    def test_cloud_stops_asking_workday_after_a_refusal(self):
+        class Refusing(FakeSource):
+            calls = 0
+
+            def fetch(self, company, titles, seen_urls=frozenset()):
+                Refusing.calls += 1
+                raise RateLimited("429")
+        catalog = FakeCatalog(*[f"w{i}" for i in range(40)])
+        catalog.list = [CompanySource(c.name, "workday", c.detail) for c in catalog.list]
+        r = run_check(self.store, Refusing(), catalog, FakeConnectivity(), where="cloud", now=DAY1)
+        self.assertEqual(len(r.skipped), 40)
+        self.assertLess(Refusing.calls, 20)
+        self.assertEqual((r.status, r.failed, r.broken), ("ok", {}, []))
+        self.assertEqual(len(self.store.runs.get()["history"][-1]["skipped_names"]), 40)
+
+    def test_offline_and_paused(self):
+        self.assertEqual(self.run_(FakeSource(), FakeCatalog("acme"), DAY1, online=False).status, "offline")
+        self.store.settings.save(self.store.settings.get().changed("app", paused=True))
+        self.assertEqual(self.run_(FakeSource(), FakeCatalog("acme"), DAY1).status, "paused")
+
+    def test_excluded_and_defunct_companies(self):
+        self.store.companies.change(lambda c: c["excluded"].append("beta"))
+        self.store.companies.save_states({"acme": {"defunct": True}})
+        source = FakeSource({"acme": [job("acme", 1)], "beta": [job("beta", 1)]})
+        r = self.run_(source, FakeCatalog("acme", "beta"), DAY1)
+        self.assertEqual(r.checked, 1)                             # beta excluded
+        self.assertEqual(r.returned, ["acme"])                     # defunct acme works again: back automatically
+        self.assertEqual([s.job.company for s in r.new_matches], ["acme"])
+
+    def test_defunct_company_still_failing_stays_out(self):
+        self.store.companies.save_states({"acme": {"defunct": True}})
+        source = FakeSource({"beta": [], "gamma": []}, errors={"acme": ValueError("gone")})
+        r = self.run_(source, FakeCatalog("acme", "beta", "gamma"), DAY1)
+        self.assertTrue(self.store.companies.states()["acme"]["defunct"])
+        self.assertEqual(r.returned, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
