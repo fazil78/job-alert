@@ -18,4 +18,4 @@ import warnings
 # HTTPS works (TLS 1.2), so the warning only clutters the logs.
 warnings.filterwarnings("ignore", message="urllib3 v2 only supports OpenSSL")
 
-__version__ = "0.2.18"
+__version__ = "0.2.19"

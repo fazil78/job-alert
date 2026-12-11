@@ -55,7 +55,7 @@ table { width: 100%; min-width: 820px; border-collapse: collapse; font-size: 14p
 th { text-align: left; color: #5A5A57; font-size: 13px; font-weight: 600; padding: 12px 16px }
 th button.sort { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; border-radius: 6px; padding: 2px 4px; margin: -2px -4px } th button.sort:hover { color: #1B1B1A; background: #F1F0EC } th button.sort:focus-visible { outline: 2px solid #1F4FBF; outline-offset: 2px }
 th button.sort .arrows { font-size: 11px; color: #A3A29D } th button.sort.on { color: #1B1B1A } th button.sort.on .arrows { color: #1F4FBF }
-td { padding: 14px 16px; border-top: 1px solid #ECEBE7; vertical-align: top; color: #3D3D3B; overflow-wrap: anywhere }
+td { padding: 14px 16px; border-top: 1px solid #ECEBE7; vertical-align: top; color: #3D3D3B; overflow-wrap: break-word }   /* break-word: words wrap whole, unless one alone is too long */
 td button, td select { overflow-wrap: normal; white-space: nowrap }       /* never "Exclud|e" */
 td.jobcell { min-width: 240px } td.company { min-width: 190px } td.place { min-width: 120px } td select { min-height: 36px; padding: 0 30px 0 10px; background-position: right 10px center } td.nowrap, th.nowrap { white-space: nowrap }
 .jobtitle { font-weight: 600; font-size: 15px }
@@ -107,3 +107,7 @@ button.busy::after { content: ""; display: inline-block; width: 11px; height: 11
 @media (prefers-reduced-motion: reduce) { button.busy::after { animation-duration: 2.4s } }
 
 @media (max-width: 1100px) { td.company { min-width: 150px } }    /* small windows: the job table still fits */
+td.h1b { text-align: right; font-variant-numeric: tabular-nums }
+/* Companies: the action buttons sit on one line; Notes takes a reading width, not all the spare room */
+td.acts .row { flex-wrap: nowrap; gap: 6px } td.note { min-width: 150px; max-width: 220px } td.firm { min-width: 160px; max-width: 200px }
+@media (max-width: 1240px) { td.acts .row { flex-wrap: wrap } td.acts { width: 1% } }   /* narrow windows: buttons stack */

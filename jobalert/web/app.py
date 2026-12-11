@@ -15,6 +15,7 @@ import requests
 
 from .. import __version__
 from ..adapters.github_api import GitHubAPI
+from ..adapters.readers.board_links import board_page
 from ..adapters.secrets import SecretStore
 from ..adapters.storage import STATUSES
 from ..adapters.system import manager as schedule_manager
@@ -314,7 +315,10 @@ class App:
         design = self.services.catalog.design_sponsors()
         now = now_iso()
         quiet = set(health.quiet_due({n: CompanyHealth.from_dict(states.get(n)) for n in states}, now))
-        listed = [(c.name, c.source, c.industries, c.careers_url) for c in companies._with_changes(self.store, self.services.catalog)]
+        def link(c):        # careers page; else the jobs page on its board; else its website
+            site = rows_in.get(c.name, {}).get("website", "")
+            return c.careers_url or board_page(c.source, c.detail) or (f"https://{site}" if site else "")
+        listed = [(c.name, c.source, c.industries, link(c)) for c in companies._with_changes(self.store, self.services.catalog)]
         for name, source, industries, url in listed:
             if not any_role and name not in design and name not in added and name not in excluded:
                 continue
@@ -331,7 +335,8 @@ class App:
                 note = "No new job for 14 days: included in the weekly check"
             row = {"name": name, "industries": list(industries), "board": source, "last_new": h.last_new,
                    "last_ok": h.last_ok, "note": note, "added": name in added, "url": url,
-                   "merged": merged.get(name, ""), "website": rows_in.get(name, {}).get("website", "")}
+                   "merged": merged.get(name, ""), "website": rows_in.get(name, {}).get("website", ""),
+                   "h1b": int(rows_in[name].get("h1b_filings_3y") or 0) if name in rows_in else ""}   # blank: one you added
             where = "excluded" if name in excluded else "defunct" if h.defunct else "attention" if h.broken else "active"
             lists[where].append(row)
         checked = companies.companies_to_check(self.store, self.services.catalog)

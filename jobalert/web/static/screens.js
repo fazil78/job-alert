@@ -197,10 +197,10 @@ export async function job(main, ctx, key) {
 // ---- Companies -------------------------------------------------------------------------------
 const BOARDS = { workday: 'Workday', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', icims: 'iCIMS', smartrecruiters: 'SmartRecruiters', eightfold: 'Eightfold', avature: 'Avature', workable: 'Workable', jobvite: 'Jobvite' };
 export const boardName = (b) => !b ? 'Can\'t be read yet' : BOARDS[b] || (b.includes('custom') ? 'Own site' : b.charAt(0).toUpperCase() + b.slice(1));
-const HELP = { active: 'Checked on every run.', attention: 'Couldn\'t be checked for 3 days in a row. Listed in every email until fixed.',
+const HELP = { active: 'Checked on every run. H-1B visas: how many the company filed for in the last 3 years, for any role.', attention: 'Couldn\'t be checked for 3 days in a row. Listed in every email until fixed.',
   excluded: 'You removed these. They aren\'t checked until you add them back.',
   defunct: 'Couldn\'t be fixed. They\'re still tried without telling you. If one starts working, it moves back to Active.' };
-const cv = { tab: 'active', search: '', show: 60, sort: { by: '', dir: 'asc' } };
+const cv = { tab: 'active', search: '', show: 60, sort: { by: 'H-1B visas', dir: 'desc' } };   // biggest sponsors first, as the list comes
 
 export async function companies(main, ctx) {
   const data = await get('companies');
@@ -240,7 +240,8 @@ export async function companies(main, ctx) {
   function draw() {
     const q = cv.search.trim().toLowerCase();
     const found = (w) => data.lists[w].filter((c) => !q || c.name.toLowerCase().includes(q) || c.industries.join(' ').toLowerCase().includes(q));
-    const cols = [{ label: 'Company', key: (c) => c.name }, { label: 'Industry', key: (c) => c.industries.join(', ') },
+    const cols = [{ label: 'Company', key: (c) => c.name }, { label: 'H-1B visas', key: (c) => c.h1b, first: 'desc', descText: 'most first', ascText: 'fewest first' },
+      { label: 'Industry', key: (c) => c.industries.join(', ') },
       { label: 'Job board', key: (c) => boardName(c.board) }, { label: 'Last new job', key: (c) => c.last_new, first: 'desc', descText: 'newest first', ascText: 'oldest first' },
       { label: 'Notes', key: (c) => c.note }, { label: 'Actions', hidden: true }];
     const rows = sortRows(found(cv.tab), cols, cv.sort);
@@ -249,8 +250,8 @@ export async function companies(main, ctx) {
       h('p', { class: 'muted s14' }, HELP[cv.tab]),
       h('div', { class: 'scroll' }, rows.length ? h('table', {},
         sortHead(cols, cv.sort, draw),
-        h('tbody', {}, rows.slice(0, cv.show).map((c) => h('tr', {}, h('td', {}, h('span', { class: 'b' }, outside(c.url, c.name))), h('td', {}, c.industries.join(', ')), h('td', {}, boardName(c.board)),
-          h('td', { class: 'nowrap' }, dayOnly(c.last_new)), h('td', {}, c.note), h('td', {}, h('div', { class: 'row' }, actions(c, cv.tab)))))))
+        h('tbody', {}, rows.slice(0, cv.show).map((c) => h('tr', {}, h('td', { class: 'firm' }, h('span', { class: 'b' }, outside(c.url, c.name))), h('td', { class: 'nowrap h1b' }, c.h1b === '' ? '—' : c.h1b.toLocaleString('en-US')), h('td', {}, c.industries.join(', ')), h('td', {}, boardName(c.board)),
+          h('td', { class: 'nowrap' }, dayOnly(c.last_new)), h('td', { class: 'note' }, c.note), h('td', { class: 'acts' }, h('div', { class: 'row' }, actions(c, cv.tab)))))))
         : h('div', { class: 'empty' }, q ? 'No company matches that search.' : 'None.')),
       rows.length > cv.show && h('button', { onclick: () => { cv.show += 200; draw(); } }, `Show more (${rows.length - cv.show} left)`));
   }
