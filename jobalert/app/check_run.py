@@ -249,7 +249,9 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
             h, _ = health.apply_outcome(healths[name], FAILED, at)
             updated_health[name] = h.to_dict()
     store.companies.save_states(updated_health)
-    report.broken = sorted(n for n, d in {**store.companies.states()}.items() if CompanyHealth.from_dict(d).broken)
+    checked = {c.name for c in companies_to_check(store, catalog)}    # not ones moved to Check yourself
+    report.broken = sorted(n for n, d in store.companies.states().items()
+                           if n in checked and CompanyHealth.from_dict(d).broken)
 
     if finder is not None and report.status == "ok":     # the weekly quiet-company check, for those due
         report.quiet = quiet_check(store, catalog, finder, source, now=at)

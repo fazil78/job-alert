@@ -192,7 +192,7 @@ rank,company,website,industry,design_filings_3y,status,source,source_detail,care
 191,"The PNC Financial Services Group, Inc.",pnc.com,Finance & fintech,0,ready,workday,pnc/wd5/External,,,,
 192,Mastercard International Incorporated,mastercard.com,Finance & fintech,0,ready,workday,mastercard/wd1/CorporateCareers,,,,
 193,New York Life Insurance Company,newyorklife.com,Finance & fintech,0,ready,sitemap,"{""sitemaps"": [""https://careers.newyorklife.com/careers/sitemap.xml?domain=newyorklife.com&microsite=newyorklife.com""], ""pattern"": ""^https?://careers\\.newyorklife\\.com/careers/job/[^?#]+""}",https://www.newyorklife.com/careers/financial-professionals,,,
-194,"7-Eleven, Inc.",7-11.com,Retail & e-commerce,0,ready,radancy,"{""host"": ""careers.7-eleven.com""}",https://careers.7-eleven.com/?utm_source=7E&amp;utm_medium=highlight&amp;utm_campaign=summercareers,,,
+194,"7-Eleven, Inc.",7-11.com,Retail & e-commerce,0,ready,workday,my7elevenhr/wd12/Careers,https://careers.7-eleven.com/jobs,,,
 195,HP Inc.,hp.com,Hardware & semiconductors,0,ready,eightfold,"{""host"": ""apply.hp.com"", ""domain"": ""hp.com""}",https://jobs.hp.com/,,,
 196,"Equinix, Inc.",equinix.com,Software & internet,0,ready,workday,equinix/wd1/External,https://careers.equinix.com/homepage,,,
 197,"ICE MORTGAGE TECHNOLOGY, INC.",ice.com,Finance & fintech,0,ready,jibe,"{""host"": ""careers.ice.com""}",https://www.ice.com/careers,,,
@@ -514,7 +514,7 @@ rank,company,website,industry,design_filings_3y,status,source,source_detail,care
 513,"Schaeffler Transmission Systems, LLC",schaeffler.com,Energy & industrial,1,ready,sitemap,"{""sitemaps"": [""https://jobs.schaeffler.com/sitemap.xml""], ""pattern"": ""^https?://jobs\\.schaeffler\\.com/job/[^?#]+""}",,,,
 514,Jagadguru Kripaluji Yog,jkyog.org,Other,3,needs reader (custom site),,careers pages failed to load or timed out (script and hidden browser),,site didn't load,https://jkyog.org,not found
 515,Techno Talent Inc,technotalent.net,Software & internet,2,needs reader (custom site),,careers pages load but list no jobs or known job system,https://technotalent.net/?page_id=1386,no job list found,https://technotalent.net/?page_id=1386,jobs page
-516,NATIONAL MENTOR LLC,sevitahealth.com,Healthcare & life sciences,1,ready,phenom,"{""base"": ""https://jobs.sevitahealth.com/us/en""}",https://jobs.sevitahealth.com/us/en,,,
+516,NATIONAL MENTOR LLC,sevitahealth.com,Healthcare & life sciences,1,needs reader (custom site),,jobs.sevitahealth.com answers 403 to scripts (Cloudflare),https://jobs.sevitahealth.com/us/en,site refuses scripts,https://jobs.sevitahealth.com/us/en,blocked
 517,"Braze, Inc.",braze.com,Consulting & agencies,1,ready,greenhouse,braze,https://www.braze.com/company/careers,,,
 518,"Airwallex US, LLC",airwallex.com,Finance & fintech,1,ready,ashby,airwallex,https://careers.airwallex.com/,,,
 519,CORPTEQ SOLUTIONS INC,corpteq.com,Software & internet,1,needs reader (custom site),,careers pages load but list no jobs or known job system,https://corpteq.com/careers.html,no job list found,https://corpteq.com/careers.html,careers page
@@ -804,7 +804,7 @@ rank,company,website,industry,design_filings_3y,status,source,source_detail,care
 803,Rive Inc,rive.app,Software & internet,1,"works, 0 open posts",workable,"{""slug"": ""rivecareers""}",https://rive.app/careers,"works, 0 open posts",https://rive.app/careers,jobs page
 804,Paper Education America Inc.,paper.co,Education & research,1,ready,workday,paper/wd3/Paper_Careers,https://paper.co/careers,,,
 805,"Breville USA, Inc.",brevilleusa.com,Energy & industrial,1,needs reader (custom site),,Cornerstone (CSOD) career site: jobs load with a per-visit token,https://brevillesage.csod.com/ux/ats/careersite/1/explore-jobs?c=brevillesage,job system needs a browser,https://brevillesage.csod.com/ux/ats/careersite/1/explore-jobs?c=brevillesage&lang=en-GB,jobs page
-806,Lendica Corp.,daylit.com,Finance & fintech,1,ready,page,"{""url"": ""https://jobs.polymer.co/lendica"", ""link"": ""^https?://jobs\\.polymer\\.co/lendica/""}",https://jobs.polymer.co/lendica,,,
+806,Lendica Corp.,daylit.com,Finance & fintech,1,needs reader (custom site),,jobs.polymer.co answers 403 to scripts (Cloudflare),https://jobs.polymer.co/lendica,site refuses scripts,https://jobs.polymer.co/lendica,blocked
 807,"Bloch Retail, Inc.",bloch.net,Retail & e-commerce,1,needs reader (custom site),,careers pages failed to load or timed out (script and hidden browser),,site didn't load,https://bloch.net,not found
 808,Accordion Technologies Corp.,accordion.com,Software & internet,1,ready,greenhouse,accordion,https://www.accordion.com/careers/office-locations/,,,
 809,"FitLab, Inc.",fitlab.com,Travel & hospitality,1,ready,paylocity,"{""guid"": ""e62b5ce9-0171-452e-805a-3ca8439fd139""}",https://recruiting.paylocity.com/recruiting/jobs/All/e62b5ce9-0171-452e-805a-3ca8439fd139/FitLab-Inc,,,

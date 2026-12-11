@@ -122,9 +122,11 @@ class App:
         return sync_record(self.install.data).get("ok_at", "")
 
     def _broken(self):
+        """Companies still checked that failed 3 days running (not ones moved to Check yourself)."""
         excluded = set(self.store.companies.get()["excluded"])
+        checked = {c.name for c in companies._with_changes(self.store, self.services.catalog)}
         return sorted(n for n, d in self.store.companies.states().items()
-                      if n not in excluded and CompanyHealth.from_dict(d).broken and not d.get("defunct"))
+                      if n in checked and n not in excluded and CompanyHealth.from_dict(d).broken and not d.get("defunct"))
 
     def check_now(self):
         """The Check now button: a check before it's due."""
