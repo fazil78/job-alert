@@ -100,12 +100,13 @@ class App:
     def state(self):
         s = self.settings
         runs = self.store.runs.get()
-        last = next((r for r in reversed(runs["history"]) if r["where"] == "laptop" and r["status"] == "ok"), None)
-        cloud = next((r for r in reversed(runs["history"]) if r["where"] == "cloud" and r["status"] == "ok"), None)
+        full = [r for r in runs["history"] if not r.get("only")]         # a Re-check of one company isn't "the last check"
+        last = next((r for r in reversed(full) if r["where"] == "laptop" and r["status"] == "ok"), None)
+        cloud = next((r for r in reversed(full) if r["where"] == "cloud" and r["status"] == "ok"), None)
         return {"version": __version__, "setup": setup_steps.state(self.install, s), "storage": s.app.storage,
                 "repo": s.app.github_repo, "paused": s.app.paused, "hours": s.app.fetch_every_hours,
                 "window": s.app.window_days, "last": last, "cloud": cloud,
-                "try": next((r for r in reversed(runs["history"]) if r["where"] == "laptop"), None), "last_laptop": runs.get("last_laptop", ""),
+                "try": next((r for r in reversed(full) if r["where"] == "laptop"), None), "last_laptop": runs.get("last_laptop", ""),
                 "last_ok": max(runs.get("last_laptop", ""), runs.get("last_cloud", "")),
                 "synced": self._synced(),
                 "sync_problem": sync_problem(self.install.data) if s.app.storage == "github" else "",
@@ -239,6 +240,7 @@ class App:
         key = job_key(company, jid)
         return {**self._dates(company, r, first_read or self._first_read(), zone or self._zone()),"key": key, "title": r.get("title", ""), "company": names(company), "url": r.get("url", ""),
                 "industries": list(industries(company)), "locations": readable_places(r.get("locations", [])),
+                "addresses": readable_places(r.get("locations", []), whole=True),
                 "seen": r.get("matched_at") or r.get("first_seen", ""), "label": r.get("fit_label", ""),
                 "reason": r.get("fit_reason", ""), "score": r.get("score", 0), "low": bool(r.get("low_score")),
                 "status": statuses.get(key, {}).get("status", "New"), "closed": r.get("closed", ""),
@@ -520,7 +522,7 @@ class App:
             key = job_key(c, j)
             st = statuses.get(key, {})
             w.writerow([_safe(x) for x in (
-                r.get("title", ""), c, "; ".join(readable_places(r.get("locations", []))), r.get("fit_label", ""), r.get("score", ""),
+                r.get("title", ""), c, "; ".join(readable_places(r.get("locations", []), whole=True)), r.get("fit_label", ""), r.get("score", ""),
                 st.get("status", "New"), st.get("at", "")[:10],
                 "; ".join(f"{h['status']} {h['at'][:10]}" for h in st.get("history", [])),
                 notes.get(key, {}).get("text", ""), r.get("first_seen", "")[:10], r.get("closed", "")[:10], r.get("url", ""))])

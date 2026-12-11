@@ -58,6 +58,7 @@ const tags = (list) => list.length ? h('div', { class: 'row' }, list.map((t) => 
 // when a check finished (older entries only know when it started); a check paused by sleep
 // (laptop closed at 4 PM, opened at 8 PM) finishes, and emails, long after it started
 const done = (r) => r.finished || r.at;
+const place = (r) => r.only?.length ? `Re-check · ${r.only.join(', ')}` : r.where === 'cloud' ? 'GitHub cloud' : 'Computer';
 const LONG_MS = 15 * 60 * 1000;
 function lastCheck(s) {
   if (s.check.running && s.check.waiting) return 'A check starts within a minute.';
@@ -124,7 +125,7 @@ export async function jobs(main, ctx) {
           h('td', {}, fit(j.label)),
           h('td', { class: 'jobcell' }, h('div', { class: 'stack g4' }, h('a', { class: 'jobtitle', href: `#/job/${encodeURIComponent(j.key)}` }, j.title),
             h('span', { class: 'muted s13' }, j.reason), tags(j.tags))),
-          h('td', {}, h('div', { class: 'stack g4' }, h('span', {}, j.company), j.industries.length > 0 && h('span', { class: 'muted s13' }, j.industries.slice(0, 2).join(' · ')))),
+          h('td', { class: 'company' }, h('div', { class: 'stack g4' }, h('span', {}, j.company), j.industries.length > 0 && h('span', { class: 'muted s13' }, j.industries.slice(0, 2).join(' · ')))),
           h('td', { class: 'place' }, j.locations.slice(0, 2).join('; ') + (j.locations.length > 2 ? ` and ${j.locations.length - 2} more` : '') || 'Not stated'),
           h('td', { class: `nowrap${j.posted_day ? '' : ' muted'}` }, postedText(j)),
           h('td', { class: 'nowrap' }, foundCell(j, data.emails)),
@@ -178,7 +179,7 @@ export async function job(main, ctx, key) {
   drawStatus();
   fill(main, h('a', { class: 's14', href: '#/jobs' }, '← All jobs'),
     h('div', { class: 'stack' }, h('h1', { tabindex: -1 }, j.title),
-      h('span', {}, [j.company, ...j.industries, j.locations.join('; ')].filter(Boolean).join(' · ')),
+      h('span', {}, [j.company, ...j.industries, (j.addresses || j.locations).join('; ')].filter(Boolean).join(' · ')),
       h('span', { class: 'muted s14' }, `Posted ${postedText(j)} · Found `, foundCell(j, j.emails), ` · ${j.closed ? `Posting closed ${shortDay(j.closed)}` : 'Posting open'}`),
       tags(j.tags.filter((t) => !t.closed)),
       /^https?:\/\//.test(j.url || '') && h('div', { class: 'row' }, outside(j.url, ['Open job posting', h('span', { 'aria-hidden': 'true' }, ' ↗')], { class: 'button primary big' }),
@@ -226,7 +227,7 @@ export async function companies(main, ctx) {
     const out = [];
     if (c.board) out.push(b('Re-check', async () => {
       const r = await post('recheck', { name: c.name });
-      toast(r.started ? `Re-reading ${c.name}'s careers page.` : 'A re-check is already running.');
+      toast(!r.started ? 'A re-check is already running.' : ctx.state.check.running ? `A check is running. ${c.name.replace(/\.$/, '')} will be re-checked right after it.` : `Re-checking ${c.name.replace(/\.$/, '')}.`);
       ctx.refresh();
     }));
     out.push(b('Edit industry', () => editTags(c), 'Edit industry'));
@@ -253,15 +254,15 @@ export async function companies(main, ctx) {
         : h('div', { class: 'empty' }, q ? 'No company matches that search.' : 'None.')),
       rows.length > cv.show && h('button', { onclick: () => { cv.show += 200; draw(); } }, `Show more (${rows.length - cv.show} left)`));
   }
-  const q = ctx.state.quiet, running = q.running;
+  const q = ctx.state.quiet, one = q.names?.length > 0, running = q.running && !one;   // a Re-check of one company only toasts
   const quietCard = h('section', { class: 'card' }, h('h2', {}, 'Check quiet companies now'),
     h('p', { class: 's14' }, 'Re-reads every company with no new job in 14 days, in case it moved its job board. This already runs every week. Use it if jobs here don\'t match what you see on a company\'s own careers page.'),
     running ? [h('p', { class: 's14', role: 'status' }, q.waiting ? 'Waiting for a running check to finish…' : q.total ? `Checking: ${q.done} of ${q.total} done` : 'Starting…'), bar(q.total ? q.done / q.total : 0, 'Check progress')]
       : h('div', { class: 'row' }, button(data.quiet_due ? `Check ${plural(data.quiet_due, 'quiet company', 'quiet companies')}` : 'No quiet companies now', async () => {
         await post('recheck', {}); await ctx.refreshState(); await reload();
       }, { disabled: !data.quiet_due })),
-    !running && q.checked !== undefined && h('p', { class: 'muted s13' }, quietResult(q)),
-    !running && (q.error || q.stopped) && h('p', { class: 'muted s13' }, `The last re-check didn't finish${q.error ? `: ${q.error}` : ''}.`));
+    !running && !one && q.checked !== undefined && h('p', { class: 'muted s13' }, quietResult(q)),
+    !running && !one && (q.error || q.stopped) && h('p', { class: 'muted s13' }, `The last re-check didn't finish${q.error ? `: ${q.error}` : ''}.`));
   const input = h('input', { id: 'addco', type: 'text', placeholder: 'e.g. careers.example.com' });
   const result = h('p', { class: 's14', role: 'status' });
   const form = h('form', { class: 'row', onsubmit: async (e) => {
@@ -291,11 +292,16 @@ export async function companies(main, ctx) {
     list);
   draw();
 }
-function quietResult(q) {
+export function quietResult(q) {
+  if (q.error || q.stopped) return `The re-check of ${(q.names || []).join(', ') || 'quiet companies'} didn't finish${q.error ? `: ${q.error}` : ''}.`;
   if (q.names?.length === 1) {
     const n = q.names[0];
-    return q.moved?.[n] ? `${n} moved to a new job board. Job Alert now reads that one.` : q.needs_reader?.includes(n) ? `${n}: no readable job board found on its careers page.`
-      : q.skipped?.includes(n) ? `${n} asked Job Alert to slow down, so it's tried again later.` : `${n} was re-checked. Nothing has changed.`;
+    const board = q.moved?.[n] ? `${n} moved to a new job board. Job Alert now reads that one.` : q.needs_reader?.includes(n) ? `${n}: no readable job board found on its careers page.`
+      : q.skipped?.includes(n) ? `${n} asked Job Alert to slow down, so it's tried again later.` : '';
+    const jobs = q.status === undefined ? '' : q.status !== 'ok' ? 'Its jobs weren\'t read: no internet connection, or checks are paused.'
+      : q.failed?.[n] ? `Its jobs couldn't be read (${q.failed[n]}).`
+      : `${n} was re-checked: ${q.new ? plural(q.new, 'new match', 'new matches') : 'no new matches'}${q.emailed ? ', emailed' : ''}.`;
+    return [board, jobs].filter(Boolean).join(' ') || `${n} was re-checked. Nothing has changed.`;
   }
   return `Last re-check (${when(q.at)}): ${plural(q.checked, 'company', 'companies')}, ${Object.keys(q.moved || {}).length} moved to a new board, ${q.needs_reader?.length || 0} with no readable board.`;
 }
@@ -347,21 +353,21 @@ function result(r) {
 export async function activity(main, ctx) {
   const data = await get('activity'), s = ctx.state;
   ctx.title('Activity');
-  const ok = (w) => data.runs.find((r) => r.where === w && r.status === 'ok'), mine = ok('laptop'), cloud = ok('cloud');
+  const ok = (w) => data.runs.find((r) => r.where === w && r.status === 'ok' && !r.only), mine = ok('laptop'), cloud = ok('cloud');
   const runs = h('div', { class: 'scroll' });
   const cols = [{ label: 'Finished', key: (r) => done(r), first: 'desc', descText: 'newest first', ascText: 'oldest first' },
-    { label: 'Where', key: (r) => r.where === 'cloud' ? 'GitHub cloud' : 'Computer' },
+    { label: 'Where', key: place },
     { label: 'Companies checked', key: (r) => r.checked ?? 0, first: 'desc', descText: 'most first', ascText: 'fewest first' },
     { label: 'New jobs', key: (r) => r.status === 'ok' ? r.new : '', first: 'desc', descText: 'most first', ascText: 'fewest first' },
     { label: 'Result', key: (r) => result(r) }];
   const drawRuns = () => fill(runs, data.runs.length ? h('table', {}, sortHead(cols, av.sort, drawRuns),
-    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(done(r)), r.finished && new Date(r.finished) - new Date(r.at) > LONG_MS && h('div', { class: 'muted s13' }, `started ${when(r.at)}`)), h('td', { class: 'nowrap' }, r.where === 'cloud' ? 'GitHub cloud' : 'Computer'), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r))))))
+    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(done(r)), r.finished && new Date(r.finished) - new Date(r.at) > LONG_MS && h('div', { class: 'muted s13' }, `started ${when(r.at)}`)), h('td', { class: r.only?.length ? '' : 'nowrap' }, place(r)), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r))))))
     : h('div', { class: 'empty' }, 'No checks yet.'));
   const card = (k, v, d) => h('section', { class: 'card' }, h('span', { class: 'muted s13' }, k), h('span', { class: 'big' }, v), h('span', { class: 's14' }, d));
   const usage = h('div', { class: 'stack' }, h('div', {}, button('Check this month\'s use', async () => {
     const m = await get('minutes'), pct = Math.round(100 * m.used / m.free);
     fill(usage, h('p', {}, h('span', { class: 'b' }, `${Math.round(m.used)} of ${m.free.toLocaleString('en-US')} `), `free minutes used this month by Job Alert (${pct}%). Resets ${shortDay(m.resets)}.`), bar(Math.min(1, m.used / m.free), 'Minutes used'));
-  })));
+  }, { busy: 'Asking GitHub…' })));
   fill(main, h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, 'Activity'), checkNow(ctx)),
     s.check.running && h('section', { class: 'card' }, h('h2', {}, 'Checking now'), h('p', { class: 's14', role: 'status' }, s.check.total ? `${s.check.done} of ${s.check.total} companies` : 'Starting…'), bar(s.check.total ? s.check.done / s.check.total : 0, 'Check progress')),
     h('div', { class: 'cards' },

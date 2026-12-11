@@ -47,6 +47,7 @@ class RunReport:
     first_fetch: list = field(default_factory=list)     # companies fetched for the first time (Q3.1)
     quiet: object = None                                # QuietReport, when the weekly check ran
     finished: str = ""
+    only: list = field(default_factory=list)            # Re-check: just these companies
 
     def summary(self):
         out = {"version": __version__, "status": self.status, "checked": self.checked, "new": len(self.new_matches),
@@ -54,6 +55,8 @@ class RunReport:
                "broken": len(self.broken)}
         if self.finished:                 # "at" is when it started; a check paused by sleep finishes much later
             out["finished"] = self.finished
+        if self.only:
+            out["only"] = list(self.only)
         if self.skipped:
             out["skipped_names"] = sorted(self.skipped)
         if self.failed:
@@ -170,15 +173,26 @@ def _record_company(store, settings, fetched, at, statuses):
     return scored
 
 
+class _Only:
+    """The catalog, narrowed to some companies (Re-check)."""
+    def __init__(self, catalog, names):
+        self.catalog, self.names = catalog, set(names)
+
+    def companies(self):
+        return [c for c in self.catalog.companies() if c.name in self.names]
+
+
 def run_check(store, source, catalog, connectivity, where="laptop", now=None, limit=None, progress=None,
-              finder=None):
+              finder=None, only=None):
     """One check run.
 
     progress(done, total, company, outcome, still_running, seconds) is called after each
     company, and every HEARTBEAT_SECONDS while waiting (then company is None, outcome "waiting").
-    finder: a BoardFinder; when given, quiet companies that are due are re-checked at the end."""
+    finder: a BoardFinder; when given, quiet companies that are due are re-checked at the end.
+    only: company names: the Re-check button. Everything a check does, for just these companies;
+    it doesn't count as the scheduled check (runs.record), and the weekly quiet check is left out."""
     at = now or now_iso()
-    report = RunReport(started=at, where=where)
+    report = RunReport(started=at, where=where, only=sorted(only or []))
     settings = store.settings.get()
     if settings.app.paused:
         report.status = "paused"
@@ -189,9 +203,11 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
 
     tidy(store, industries_of(store, catalog))
     if where == "laptop":              # jobs saved before a reader got better: looked at again, once
-        repair(store, source, catalog, lambda c, j: _about(c, j, source))
+        repair(store, source, _Only(catalog, only) if only else catalog, lambda c, j: _about(c, j, source))
     refilter(store)                    # an update may have changed the rules since these were stored
     companies = companies_to_check(store, catalog)[:limit]
+    if only:
+        companies = [c for c in companies if c.name in set(only)]
     titles = list(settings.filters.titles)
     statuses = {k: (v.get("status"), v.get("at", "")) for k, v in store.statuses.all().items()}
     healths = {c.name: CompanyHealth.from_dict(store.companies.states().get(c.name)) for c in companies}
@@ -253,7 +269,7 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
     report.broken = sorted(n for n, d in store.companies.states().items()
                            if n in checked and CompanyHealth.from_dict(d).broken)
 
-    if finder is not None and report.status == "ok":     # the weekly quiet-company check, for those due
+    if finder is not None and report.status == "ok" and not only:     # the weekly quiet-company check, for those due
         report.quiet = quiet_check(store, catalog, finder, source, now=at)
 
     ranked = lifecycle.merge_by_requisition(sorted(new_scored, key=lambda s: s.score, reverse=True))

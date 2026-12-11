@@ -159,6 +159,13 @@ class CheckNowTest(Base):
         self.app.pause(True)
         self.assertRaises(Problem, self.app.check_now)
 
+    def test_a_recheck_is_not_the_last_check(self):
+        self.store.runs.record("laptop", {"status": "ok", "checked": 500}, at="2026-01-01T00:00:00Z")
+        self.store.runs.record("laptop", {"status": "ok", "checked": 1, "only": ["Acme"]}, at="2026-01-01T01:00:00Z")
+        st = self.app.state()
+        self.assertEqual((st["last"]["at"], st["last_laptop"]), ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"))
+        self.assertEqual(self.app.activity()["runs"][0]["only"], ["Acme"])                 # still listed in Activity
+
     def test_a_check_that_never_starts_is_noticed(self):
         self.app.check_now()
         later = (datetime.now(timezone.utc) + timedelta(minutes=4)).strftime("%Y-%m-%dT%H:%M:%SZ")

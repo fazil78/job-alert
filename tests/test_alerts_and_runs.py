@@ -114,7 +114,7 @@ class NotifyTest(unittest.TestCase):
         body = gh.issues[0]["body"]
         self.assertTrue(body.startswith("@me "))             # the mention is what makes GitHub email (Phase 0)
         self.assertIn("20 new matching jobs", body)
-        self.assertIn("| Strong fit | [Product Designer 0](https://x/0) | Acme | Austin, TX | Not shown | 30 Nov | Matches payments |", body)
+        self.assertIn("| Strong fit | [Product Designer 0](https://x/0) | Acme | Austin, TX, US | Not shown | 30 Nov | Matches payments |", body)
         self.assertIn("score and how it was worked out are in its details", body)
         self.assertIn("2 more scored low", body)
         self.assertIn("Beta", body)

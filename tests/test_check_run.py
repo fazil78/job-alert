@@ -175,6 +175,26 @@ class CheckRunTest(unittest.TestCase):
         # moved to Check yourself (no longer in the checked list): no longer reported as broken
         self.assertEqual(self.run_(source, FakeCatalog("beta", "gamma"), DAY4).broken, [])
 
+    def test_recheck_one_company_is_a_check_of_just_that_one(self):
+        """The Re-check button: everything a check does, for one company, without moving the schedule."""
+        source = FakeSource({"acme": [job("acme", 1)], "beta": [job("beta", 2)]}, errors={"gamma": ValueError("down")})
+        catalog = FakeCatalog("acme", "beta", "gamma")
+        for d in (DAY1, DAY2, DAY3):
+            self.run_(source, catalog, d)
+        self.assertEqual(self.run_(source, catalog, DAY3).broken, ["gamma"])
+        source.jobs["acme"].append(job("acme", 3))
+        source.jobs["beta"].append(job("beta", 4))
+        del source.errors["gamma"]
+        source.jobs["gamma"] = [job("gamma", 5)]
+        r = run_check(self.store, source, catalog, FakeConnectivity(True), now=DAY4, only=["acme", "gamma"])
+        self.assertEqual(r.checked, 2)
+        self.assertEqual(sorted(s.job.job_id for s in r.new_matches), ["3", "5"])      # not beta's 4
+        self.assertEqual(r.broken, [])                                              # gamma works again
+        runs = self.store.runs.get()
+        self.assertEqual(runs["last_laptop"], DAY3)                                 # the schedule isn't moved
+        self.assertEqual(runs["history"][-1]["only"], ["acme", "gamma"])
+        self.assertEqual([s.job.job_id for s in self.run_(source, catalog, DAY4).new_matches], ["4"])
+
     def test_connection_failure_counts_nothing(self):
         source = FakeSource(errors={n: ConnectionError("down") for n in ("acme", "beta", "gamma")})
         catalog = FakeCatalog("acme", "beta", "gamma")

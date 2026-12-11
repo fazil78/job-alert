@@ -113,11 +113,20 @@ function tidy() {
 export const oops = (e) => toast(e.message || String(e));
 
 // A button that shows it's working and reports problems.
+// props.busy: the label while it runs ("Asking GitHub…"). Without it, a spinner shows once it
+// takes longer than a moment, so a greyed-out button never looks stuck.
 export function button(label, run, props = {}) {
-  const b = h('button', { type: 'button', ...props, onclick: async () => {
+  const { busy, ...rest } = props;
+  const b = h('button', { type: 'button', ...rest, onclick: async () => {
     if (b.disabled) return;
     b.disabled = true;
-    try { await run(b); } catch (e) { oops(e); } finally { b.disabled = false; }
+    const was = b.textContent;
+    const slow = setTimeout(() => { b.setAttribute('aria-busy', 'true'); if (busy) b.textContent = busy; else b.classList.add('busy'); }, 300);
+    try { await run(b); } catch (e) { oops(e); } finally {
+      clearTimeout(slow);
+      if (b.getAttribute('aria-busy')) { b.removeAttribute('aria-busy'); b.classList.remove('busy'); if (busy && b.textContent === busy) b.textContent = was; }
+      b.disabled = false;
+    }
   } }, label);
   return b;
 }

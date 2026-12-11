@@ -77,3 +77,14 @@ def scheduled_run(services, where="laptop", remote=None, progress=None, limit=No
     alert = record_alert(store, report)
     status = sync(remote, f"Run {report.started} ({where}): {len(report.new_matches)} new").status if remote else ""
     return ScheduledResult(True, report.status, report, alert, status)
+
+
+def recheck_run(services, names, now=None):
+    """The Re-check button, after its job-board lookup: a check of just these companies, with its
+    alert written like any check's (the schedule pushes it, and GitHub emails it)."""
+    store = services.store
+    if store.too_new:
+        return ScheduledResult(False, f"update needed: {store.too_new}")
+    report = run_check(store, services.source, services.catalog, services.connectivity, where="laptop",
+                       now=now, only=names)
+    return ScheduledResult(True, report.status, report, record_alert(store, report))

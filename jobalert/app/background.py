@@ -68,7 +68,7 @@ def start(install, kind, *args):
     if progress(install, kind).get("running"):
         _again(install, kind).touch()             # e.g. settings changed again: it starts over when done
         return False
-    report(install, kind, 0, 0)
+    report(install, kind, 0, 0, **({"names": list(args)} if kind == "quiet" and args else {}))   # a one-company Re-check only toasts
     install.logs.mkdir(parents=True, exist_ok=True)
     with open(install.logs / f"{kind}.log", "a") as log:
         subprocess.Popen([sys.executable, "-m", "jobalert", "background", "--base", str(install.base), kind, *args],
@@ -88,8 +88,15 @@ def _rescore(install, services, names):
 def _quiet(install, services, names):
     r = quiet_check(services.store, services.catalog, services.finder, services.source, only=names or None,
                     progress=lambda d, t, name: report(install, "quiet", d, t, names=names))
-    return {"names": names, "checked": len(r.checked), "moved": r.moved, "needs_reader": r.needs_reader,
-            "skipped": r.skipped}
+    out = {"names": names, "checked": len(r.checked), "moved": r.moved, "needs_reader": r.needs_reader,
+           "skipped": r.skipped}
+    if names:          # the per-company Re-check: then everything a check does, for just these
+        from .scheduled import recheck_run
+        run = recheck_run(services, names)
+        if run.ran:
+            out.update(status=run.report.status, new=len(run.report.new_matches), low_score=len(run.report.low_score),
+                       failed=dict(run.report.failed), emailed=bool(run.alert))
+    return out
 
 
 KINDS = {"rescore": _rescore, "quiet": _quiet}
@@ -115,5 +122,5 @@ def run(install, kind, names=(), wait=WAIT_SECONDS):
         if time.monotonic() > give_up:
             report(install, kind, 0, 0, running=False, error="a check was still running")
             return {}
-        report(install, kind, 0, 0, waiting=True)
+        report(install, kind, 0, 0, waiting=True, **({"names": list(names)} if names else {}))
         time.sleep(min(5, wait or 1))
