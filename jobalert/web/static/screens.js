@@ -196,7 +196,7 @@ export async function job(main, ctx, key) {
 }
 
 // ---- Companies -------------------------------------------------------------------------------
-const BOARDS = { workday: 'Workday', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', icims: 'iCIMS', smartrecruiters: 'SmartRecruiters', eightfold: 'Eightfold', avature: 'Avature', workable: 'Workable', jobvite: 'Jobvite' };
+const BOARDS = { workday: 'Workday', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', icims: 'iCIMS', smartrecruiters: 'SmartRecruiters', eightfold: 'Eightfold', avature: 'Avature', workable: 'Workable', jobvite: 'Jobvite', ukg: 'UKG' };
 export const boardName = (b) => !b ? 'Can\'t be read yet' : BOARDS[b] || (b.includes('custom') ? 'Own site' : b.charAt(0).toUpperCase() + b.slice(1));
 const HELP = { active: 'Checked on every run. H-1B visas: how many the company filed for in the last 3 years, for any role.', attention: 'Couldn\'t be checked for 3 days in a row. Listed in every email until fixed.',
   excluded: 'You removed these. They aren\'t checked until you add them back.',
@@ -344,13 +344,42 @@ export async function yourself(main, ctx) {
 
 // ---- Activity --------------------------------------------------------------------------------
 const RESULT = { offline: 'No internet connection. Not counted against any company', paused: 'Paused', connection_failure: 'The internet connection kept failing. Not counted against any company' };
+// Why companies failed, in words. site: "the site", or the job board when the problem was the board's.
+const WHY = { asleep: () => 'the computer went to sleep', down: (site) => `${site} had a problem`, refused: (site) => `${site} turned Job Alert away`,
+  gone: () => 'the jobs page wasn\'t found', slow: (site) => `${site} didn\'t answer in time`, connection: (site) => `the connection to ${site} dropped`,
+  unexpected: (site) => `${site} didn\'t send a list of jobs` };
+const FEW = 10, FIRST = 5;        // a reason with more than FEW companies shows the FIRST ones, then "Show all"
+/** The pop-up beside "N failed": every company that failed, under the reason. */
+function failedInfo(r) {
+  const groups = r.failed_why?.length ? r.failed_why : r.failed_names?.length ? [{ names: r.failed_names }] : [];
+  if (!groups.length) return null;
+  const all = new Set();              // the reasons opened with "Show all"
+  return info(`Which companies failed and why: ${r.failed}`, (close, redraw) => h('div', { class: 'failed' },
+    groups.map((g, i) => {
+      const why = g.why ? (WHY[g.why] || WHY.unexpected)(g.board ? boardName(g.board) : 'the site') : 'the reason wasn\'t saved';
+      const names = [...g.names].sort((x, y) => x.localeCompare(y, 'en', { sensitivity: 'base' })), long = names.length > FEW;
+      const more = long && h('button', { type: 'button', class: 'more', onclick: () => { if (!all.delete(i)) all.add(i); redraw(); } }, all.has(i) ? 'Show fewer' : `Show all ${names.length}`);
+      return h('div', { class: 'reason' }, h('p', {}, h('span', { class: 'b' }, why.charAt(0).toUpperCase() + why.slice(1)), ` (${names.length})`),
+        all.has(i) && more, h('ul', {}, (long && !all.has(i) ? names.slice(0, FIRST) : names).map((n) => h('li', {}, n))), !all.has(i) && more);
+    }),
+    h('p', { class: 'muted s13' }, 'Nothing to do: they\'re tried again at the next check.')));
+}
+const failedText = (r) => `${r.failed} failed${r.failed_why?.length ? ' after two tries' : ''}`;
 function result(r) {
   if (r.status !== 'ok') return RESULT[r.status] || r.status;
   const bits = [];
   if (r.skipped) bits.push(`${r.skipped} skipped (too many requests; tried next time)`);
-  if (r.failed) bits.push(`${r.failed} failed${r.failed_names?.length ? `: ${r.failed_names.slice(0, 3).join(', ')}` : ''}`);
-  const end = (t) => t.replace(/\.$/, '');          // a name like "Lendica Corp." already ends the sentence
-  return `${bits.length ? bits.map(end).join('. ') : 'OK'}${r.emailed ? '. Emailed' : r.new ? '' : '. Nothing new'}`;
+  if (r.emailed) bits.push('Emailed');
+  if (r.failed) bits.push(failedText(r));            // last: the ⓘ goes right after it
+  if (!bits.length || (!r.failed && !r.emailed && !r.new)) bits.push(bits.length ? 'Nothing new' : r.new ? 'OK' : 'OK. Nothing new');
+  return bits.join('. ');
+}
+/** The result with the ⓘ tied to its last word, so it never wraps to a line of its own. */
+function resultCell(r) {
+  const text = result(r), btn = r.status === 'ok' && r.failed && failedInfo(r);
+  if (!btn) return text;
+  const cut = text.lastIndexOf(' ') + 1;
+  return [text.slice(0, cut), h('span', { class: 'nowrap' }, text.slice(cut), btn)];
 }
 export async function activity(main, ctx) {
   const data = await get('activity'), s = ctx.state;
@@ -363,7 +392,7 @@ export async function activity(main, ctx) {
     { label: 'New jobs', key: (r) => r.status === 'ok' ? r.new : '', first: 'desc', descText: 'most first', ascText: 'fewest first' },
     { label: 'Result', key: (r) => result(r) }];
   const drawRuns = () => fill(runs, data.runs.length ? h('table', {}, sortHead(cols, av.sort, drawRuns),
-    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(done(r)), r.finished && new Date(r.finished) - new Date(r.at) > LONG_MS && h('div', { class: 'muted s13' }, `started ${when(r.at)}`)), h('td', { class: r.only?.length ? '' : 'nowrap' }, place(r)), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, result(r))))))
+    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(done(r)), r.finished && new Date(r.finished) - new Date(r.at) > LONG_MS && h('div', { class: 'muted s13' }, `started ${when(r.at)}`)), h('td', { class: r.only?.length ? '' : 'nowrap' }, place(r)), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, resultCell(r))))))
     : h('div', { class: 'empty' }, 'No checks yet.'));
   const card = (k, v, d) => h('section', { class: 'card' }, h('span', { class: 'muted s13' }, k), h('span', { class: 'big' }, v), h('span', { class: 's14' }, d));
   const usage = h('div', { class: 'stack' }, h('div', {}, button('Check this month\'s use', async () => {

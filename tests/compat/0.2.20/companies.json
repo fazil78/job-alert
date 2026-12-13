@@ -1,0 +1,28 @@
+{
+ "added": [],
+ "boards": {},
+ "checked": {},
+ "excluded": [],
+ "merges": [],
+ "prefs_at": "",
+ "separate": [],
+ "state": {
+  "Acme": {
+   "defunct": false,
+   "failed_days": [],
+   "last_new": "2026-11-01T10:00:00Z",
+   "last_ok": "2026-11-03T10:00:00Z",
+   "last_quiet_check": "",
+   "needs_reader": false
+  },
+  "Beta": {
+   "defunct": false,
+   "failed_days": [],
+   "last_new": "2026-11-02T10:00:00Z",
+   "last_ok": "2026-11-03T10:00:00Z",
+   "last_quiet_check": "",
+   "needs_reader": false
+  }
+ },
+ "tags": {}
+}

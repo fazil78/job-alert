@@ -13,6 +13,9 @@ from jobalert.adapters.storage import Store  # noqa: E402
 from jobalert.app import run_check  # noqa: E402
 from jobalert.app.repair import REPAIR  # noqa: E402
 from test_check_run import FakeCatalog, FakeConnectivity, FakeSource, job  # noqa: E402
+from jobalert.app import check_run as _check_run  # noqa: E402
+
+_check_run.RETRY_PAUSE = 0      # no waiting before the second try
 
 DAY1, DAY2, DAY3 = "2026-11-01T10:00:00Z", "2026-11-02T10:00:00Z", "2026-11-03T10:00:00Z"
 RUN_TOGETHER = "We are hiring. " * 60 + "4+ years of experience in B2B payments design."

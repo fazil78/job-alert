@@ -1,0 +1,79 @@
+{
+ "app": {
+  "check_yourself_due_days": 7,
+  "cloud_from_hour": 4,
+  "description_keep_days": 90,
+  "email": "",
+  "email_posted_days": 7,
+  "fetch_every_hours": 2,
+  "github_repo": "",
+  "paused": false,
+  "sponsored_any_role": true,
+  "storage": "local",
+  "timezone": "UTC",
+  "window_days": 7
+ },
+ "filters": {
+  "experience_years": [
+   3,
+   7
+  ],
+  "location": {
+   "arrangements": [
+    "remote",
+    "hybrid",
+    "onsite"
+   ],
+   "cities": [],
+   "countries": [
+    "US"
+   ],
+   "states": [],
+   "unknown": "keep"
+  },
+  "seniority": {
+   "director": "drop",
+   "early career": "drop",
+   "entry level": "drop",
+   "head of": "drop",
+   "junior": "lower",
+   "lead": "lower",
+   "manager": "drop",
+   "new grad": "drop",
+   "principal": "drop",
+   "staff": "drop",
+   "vp": "drop"
+  },
+  "sponsorship": {
+   "hide_citizens_only": true,
+   "hide_no_sponsor": true
+  },
+  "title_exclude": [],
+  "titles": [
+   "product designer"
+  ]
+ },
+ "saved_at": "2026-11-01T09:00:00Z",
+ "scoring": {
+  "common_words": [],
+  "fit_words": [
+   "B2B",
+   "payments"
+  ],
+  "industries": [
+   "Finance & fintech"
+  ],
+  "labels": {
+   "good": 6,
+   "strong": 10
+  },
+  "low_score_threshold": 3,
+  "points": {
+   "common": 0.5,
+   "fit": 3,
+   "in_title": 2,
+   "industry_top": 4,
+   "ranked_lower": -4
+  }
+ }
+}

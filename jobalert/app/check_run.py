@@ -14,6 +14,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
 from .. import __version__
+from ..adapters.http import failure_kind
 from ..core import filtering, health, lifecycle, scoring
 from ..core.health import FAILED, OK, SKIPPED, CompanyHealth
 from ..domain.configs import to_dict
@@ -28,7 +29,10 @@ from .repair import FULL_PLACES, repair
 
 WORKERS = 8
 SHARED_HOSTS = {"workday"}     # sources where one refusal means the whole platform is refusing this computer
+SHARED_BOARDS = {"workday", "greenhouse", "oracle", "lever", "ashby", "smartrecruiters", "icims", "workable", "ukg"}
 HEARTBEAT_SECONDS = 30     # report which companies are still being fetched this often
+RETRY_PAUSE = 30           # seconds before companies that failed get their second try
+SLEPT_SECONDS = 20         # a longer gap between the clock and the time awake: the computer slept
 SUMMARY_CHARS = 600        # shorter descriptions are teasers (Oracle, Phenom...): fetch the full one
 
 
@@ -40,7 +44,9 @@ class RunReport:
     new_matches: list = field(default_factory=list)    # list[ScoredJob], best first, excluding low scores
     low_score: list = field(default_factory=list)      # new matches below the low-score line
     checked: int = 0
-    failed: dict = field(default_factory=dict)          # company -> error text
+    failed: dict = field(default_factory=dict)          # company -> error text (it failed twice)
+    failed_why: dict = field(default_factory=dict)      # company -> (kind of failure, job board)
+    recovered: int = 0                                  # failed at first, read on the second try
     skipped: list = field(default_factory=list)         # rate-limited this run (not a failure)
     broken: list = field(default_factory=list)          # companies now broken (3+ failed days)
     returned: list = field(default_factory=list)        # defunct companies that work again
@@ -61,7 +67,31 @@ class RunReport:
             out["skipped_names"] = sorted(self.skipped)
         if self.failed:
             out["failed_names"] = sorted(self.failed)
+            out["failed_why"] = self._why()
+        if self.recovered:
+            out["recovered"] = self.recovered
         return out
+
+    def _why(self):
+        """The failures by reason, most companies first. A reason shared by several companies on one
+        job board names the board: then it's the board's problem, not each company's."""
+        kinds = {}
+        for name in sorted(self.failed):
+            kind, board = self.failed_why.get(name, ("unexpected", ""))
+            kinds.setdefault(kind, {}).setdefault(board, []).append(name)
+        out = []
+        for kind, boards in kinds.items():
+            alone = []
+            for board, names in boards.items():
+                if board in SHARED_BOARDS and len(names) >= 3 and kind != "asleep":
+                    out.append({"why": kind, "board": board, "names": names})
+                else:
+                    alone += names
+            if alone:
+                out.append({"why": kind, "names": sorted(alone)})
+        for group in out:
+            group["error"] = self.failed[group["names"][0]]
+        return sorted(out, key=lambda g: -len(g["names"]))
 
 
 @dataclass
@@ -69,6 +99,7 @@ class _Fetched:
     company: object
     outcome: str
     error: str = ""
+    kind: str = ""              # why it failed: see http.failure_kind, or "asleep"
     reconciliation: object = None
     pages: dict = field(default_factory=dict)           # job id -> {locations, posted} for a job stored without them
     candidates: list = field(default_factory=list)      # new jobs whose title matched, with descriptions
@@ -90,6 +121,7 @@ def _fetch_company(company, titles, store, source, filter_config, at, refused=No
         return _Fetched(company, SKIPPED, f"{company.source} refused earlier in this run")
     stored = store.jobs.of_company(company.name)
     seen_urls = frozenset(r.get("url", "") for r in stored.values())
+    clock, awake = time.time(), time.monotonic()
     try:
         jobs = source.fetch(company, titles, seen_urls)
     except RateLimited as e:
@@ -97,7 +129,8 @@ def _fetch_company(company, titles, store, source, filter_config, at, refused=No
             refused.add(company.source)
         return _Fetched(company, SKIPPED, str(e))
     except Exception as e:   # one company failing never stops the run (NFR4)
-        return _Fetched(company, FAILED, f"{type(e).__name__}: {e}"[:200])
+        slept = (time.time() - clock) - (time.monotonic() - awake) > SLEPT_SECONDS     # monotonic stops in sleep
+        return _Fetched(company, FAILED, f"{type(e).__name__}: {e}"[:200], "asleep" if slept else failure_kind(e))
     rec = lifecycle.reconcile(stored, jobs, at, checked_before)
     mark = filters_mark(filter_config)
     new = set(rec.new)
@@ -222,14 +255,16 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
     # Fetch in parallel; save each successful company as soon as it's done, so a stopped run
     # keeps its work. Failures are only counted at the end, once we know whether the whole
     # run was a connection failure.
-    outcomes, failures, new_scored, updated_health, placed = {}, [], [], {}, 0
+    outcomes, failures, new_scored, updated_health, placed = {}, {}, [], {}, 0
     t0 = time.time()
-    with ThreadPoolExecutor(WORKERS) as pool:
-        refused = set() if where == "cloud" else None      # the cloud stops asking a platform that refuses it
+    refused = set() if where == "cloud" else None          # the cloud stops asking a platform that refuses it
+
+    def fetch_all(batch, done_count=0, again=False):
+        """Fetch a batch, recording each company as it finishes."""
+        nonlocal placed, new_scored
         pending = {pool.submit(_fetch_company, c, titles, store, source, settings.filters, at, refused,
                                bool(healths[c.name].last_ok)): c.name
-                   for c in companies}
-        done_count = 0
+                   for c in batch}
         while pending:
             finished, _ = wait(pending, timeout=HEARTBEAT_SECONDS, return_when=FIRST_COMPLETED)
             if not finished and progress:
@@ -237,11 +272,14 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
                          time.time() - t0)
             for fut in finished:
                 pending.pop(fut)
-                done_count += 1
                 f = fut.result()
                 outcomes[f.company.name] = f.outcome
-                report.checked += 1
+                if not again:
+                    done_count += 1
+                    report.checked += 1
                 if f.outcome == OK:
+                    if again:
+                        report.recovered += 1
                     placed += len(f.pages)
                     scored = _record_company(store, settings, f, at, statuses)
                     h, event = health.apply_outcome(healths[f.company.name], OK, at,
@@ -256,11 +294,20 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
                 elif f.outcome == SKIPPED:
                     report.skipped.append(f.company.name)
                 else:
-                    report.failed[f.company.name] = f.error
-                    failures.append(f.company.name)
-                if progress:
+                    failures[f.company.name] = f
+                if progress and not again:
                     progress(done_count, len(companies), f.company.name, f.outcome, sorted(pending.values()),
                              time.time() - t0)
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        fetch_all(companies)
+        if failures and connectivity.online():     # a site's bad moment, or the computer slept: one more try
+            time.sleep(min(RETRY_PAUSE, 5) if only else RETRY_PAUSE)     # Re-check: someone is waiting
+            retry = [c for c in companies if c.name in failures]
+            failures.clear()
+            fetch_all(retry, done_count=len(companies), again=True)
+    report.failed = {n: f.error for n, f in failures.items()}
+    report.failed_why = {n: (f.kind, f.company.source) for n, f in failures.items()}
 
     if placed:
         refilter(store)                # some of them turn out to be elsewhere

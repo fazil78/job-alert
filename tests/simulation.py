@@ -31,6 +31,9 @@ import jobalert.app.rescore  # noqa: E402,F401
 from jobalert.app import alerts, check_run, handover, local, scheduled, sync as sync_module  # noqa: E402,F401
 from jobalert.app.scheduled import scheduled_run  # noqa: E402
 from jobalert.domain import CompanySource, Job, timeutil  # noqa: E402
+from jobalert.app import check_run as _check_run  # noqa: E402
+
+_check_run.RETRY_PAUSE = 0      # no waiting before the second try
 
 GOOD_DESC = "4+ years of experience in B2B payments design. Remote in the US."
 ZONE = "America/New_York"

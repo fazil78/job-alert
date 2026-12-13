@@ -1,10 +1,14 @@
 """Tests for the check run (jobalert/app/check_run.py), with fake adapters: no network.
 
 The fakes implement the ports in jobalert/ports.py, which is what makes the run testable."""
+import dataclasses
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from jobalert.adapters.storage import Store  # noqa: E402
@@ -12,6 +16,9 @@ from jobalert.app import run_check  # noqa: E402
 from jobalert.app.check_run import filters_mark  # noqa: E402
 from jobalert.domain import CompanySource, Job  # noqa: E402
 from jobalert.domain.errors import RateLimited  # noqa: E402
+from jobalert.app import check_run as check_run_module  # noqa: E402
+
+check_run_module.RETRY_PAUSE = 0      # no waiting before the second try
 
 DAY1, DAY2, DAY3, DAY4 = (f"2026-11-0{d}T10:00:00Z" for d in (1, 2, 3, 4))
 GOOD_DESC = "4+ years of experience in B2B payments design."
@@ -190,6 +197,45 @@ class CheckRunTest(unittest.TestCase):
         self.assertEqual([s.job.job_id for s in r.new_matches], ["3"])
         self.assertEqual([s.job.job_id for s in r.low_score], ["2"])
         self.assertNotIn("matched", self.store.jobs.of_company("acme")["1"])
+
+    def test_failed_company_gets_a_second_try(self):
+        class Wobbly(FakeSource):              # fails the first time it's asked
+            tries = 0
+            def fetch(self, company, titles, seen_urls=frozenset()):
+                if company.name == "acme":
+                    self.tries += 1
+                    if self.tries == 1:
+                        raise requests.ConnectionError("reset")
+                return super().fetch(company, titles, seen_urls)
+        source = Wobbly({"acme": [job("acme", 1)], "beta": [job("beta", 2)]})
+        r = self.run_(source, FakeCatalog("acme", "beta"), DAY1)
+        self.assertEqual((source.tries, r.failed, r.recovered, r.checked, len(r.new_matches)), (2, {}, 1, 2, 2))
+        self.assertEqual(self.store.companies.states()["acme"]["failed_days"], [])
+        self.assertNotIn("failed_why", r.summary())
+
+    def test_why_companies_failed(self):
+        def http_error(code):
+            e = requests.HTTPError(f"{code} error")
+            e.response = requests.Response()
+            e.response.status_code = code
+            return e
+        good = [f"good{i}" for i in range(9)]
+        names = ["w1", "w2", "w3", "solo", "gone"]
+        catalog = FakeCatalog(*good, *names)
+        catalog.list = [dataclasses.replace(c, source="workday") if c.name.startswith("w") else c for c in catalog.list]
+        errors = {**{w: http_error(503) for w in ("w1", "w2", "w3")}, "solo": requests.Timeout("slow"), "gone": http_error(404)}
+        s = self.run_(FakeSource({g: [job(g, 1)] for g in good}, errors=errors), catalog, DAY1).summary()
+        self.assertEqual(s["failed"], 5)
+        self.assertEqual([(g["why"], g.get("board"), g["names"]) for g in s["failed_why"]],
+                         [("down", "workday", ["w1", "w2", "w3"]), ("gone", None, ["gone"]), ("slow", None, ["solo"])])
+        self.assertIn("503", s["failed_why"][0]["error"])
+
+    def test_failure_while_the_computer_slept(self):
+        clock = iter(range(0, 100000, 3600))                        # the clock jumps an hour; awake time doesn't
+        with mock.patch.object(check_run_module.time, "time", lambda: next(clock)):
+            r = self.run_(FakeSource({"beta": [job("beta", 1)], "gamma": []}, errors={"acme": requests.ConnectionError("x")}),
+                          FakeCatalog("acme", "beta", "gamma"), DAY1)
+        self.assertEqual(r.summary()["failed_why"][0]["why"], "asleep")
 
     def test_rate_limited_is_skipped_not_failed(self):
         source = FakeSource(errors={"acme": RateLimited("429")})

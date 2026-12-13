@@ -26,6 +26,9 @@ from jobalert.app.sync import sync  # noqa: E402
 from jobalert.core import sync as rules  # noqa: E402
 from jobalert.domain import versions  # noqa: E402
 from test_check_run import FakeCatalog, FakeConnectivity, FakeSource, job  # noqa: E402
+from jobalert.app import check_run as _check_run  # noqa: E402
+
+_check_run.RETRY_PAUSE = 0      # no waiting before the second try
 
 COMPAT = Path(__file__).resolve().parent / "compat"
 T1, T2, T3, T4 = (f"2026-11-0{d}T10:00:00Z" for d in (1, 2, 3, 4))

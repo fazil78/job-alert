@@ -13,6 +13,9 @@ from jobalert.adapters.readers.detection import candidates  # noqa: E402
 from jobalert.adapters.storage import Store  # noqa: E402
 from jobalert.app import quiet_check, run_check  # noqa: E402
 from jobalert.domain import CompanySource, Job  # noqa: E402
+from jobalert.app import check_run as _check_run  # noqa: E402
+
+_check_run.RETRY_PAUSE = 0      # no waiting before the second try
 
 NOW = "2026-11-30T10:00:00Z"
 

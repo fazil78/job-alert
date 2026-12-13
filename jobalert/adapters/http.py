@@ -20,7 +20,7 @@ MAX_RETRY_WAIT = 30   # never wait longer than this between attempts
 
 RequestError = requests.RequestException
 
-__all__ = ["get", "get_text", "reachable", "RequestError", "RateLimited"]
+__all__ = ["get", "get_text", "reachable", "failure_kind", "RequestError", "RateLimited"]
 
 
 
@@ -45,6 +45,18 @@ def reachable(url, timeout=5):
         return True
     except requests.RequestException:
         return False
+
+
+def failure_kind(error):
+    """Why reading a site failed, as a short code (Activity turns it into words)."""
+    if isinstance(error, requests.HTTPError) and error.response is not None:
+        code = error.response.status_code
+        return "down" if code >= 500 else "gone" if code in (404, 410) else "refused"
+    if isinstance(error, requests.Timeout):
+        return "slow"
+    if isinstance(error, (requests.ConnectionError, requests.exceptions.ChunkedEncodingError)):
+        return "connection"
+    return "unexpected"       # it answered, but not with a list of jobs (a maintenance page, a redesign)
 
 
 def get_text(url, **kwargs):

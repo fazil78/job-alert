@@ -111,3 +111,5 @@ td.h1b { text-align: right; font-variant-numeric: tabular-nums }
 /* Companies: the action buttons sit on one line; Notes takes a reading width, not all the spare room */
 td.acts .row { flex-wrap: nowrap; gap: 6px } td.note { min-width: 150px; max-width: 220px } td.firm { min-width: 160px; max-width: 200px }
 @media (max-width: 1240px) { td.acts .row { flex-wrap: wrap } td.acts { width: 1% } }   /* narrow windows: buttons stack */
+/* Activity: the pop-up listing failed companies scrolls inside itself */
+.infopop .failed { max-height: 300px; overflow-y: auto } .failed .reason + .reason { border-top: 1px solid #ECEBE7; padding-top: 10px } .failed .reason { margin-bottom: 10px } .infopop .reason > p { margin-bottom: 4px }

@@ -21,6 +21,9 @@ from jobalert.app.bootstrap import Services  # noqa: E402
 from jobalert.app.check_run import RunReport  # noqa: E402
 from jobalert.app.scheduled import scheduled_run  # noqa: E402
 from jobalert.domain import Job, ScoredJob  # noqa: E402
+from jobalert.app import check_run as _check_run  # noqa: E402
+
+_check_run.RETRY_PAUSE = 0      # no waiting before the second try
 
 spec = importlib.util.spec_from_file_location("notify", ROOT / "template" / ".github" / "scripts" / "notify.py")
 notify = importlib.util.module_from_spec(spec)
