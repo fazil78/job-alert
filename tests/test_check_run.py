@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from jobalert.adapters.storage import Store  # noqa: E402
 from jobalert.app import run_check  # noqa: E402
+from jobalert.app.check_run import filters_mark  # noqa: E402
 from jobalert.domain import CompanySource, Job  # noqa: E402
 from jobalert.domain.errors import RateLimited  # noqa: E402
 
@@ -122,6 +123,38 @@ class CheckRunTest(unittest.TestCase):
         self.assertEqual(r.new_matches[0].filtered.years, (4, None))
         self.run_(source, FakeCatalog("acme"), DAY2)
         self.assertEqual(source.description_calls, ["1"])          # not fetched again
+
+    def test_edited_title_is_judged_again(self):
+        """Nike, Dec 2026: "... Product Design, ..." became "... Product Designer, ..." hours later."""
+        class All(FakeSource):              # a board whose search also returns other titles
+            def fetch(self, company, titles, seen_urls=frozenset()):
+                return self.jobs[company.name]
+        source = All({"acme": [job("acme", 1, "Digital Product Design, Stores"), job("acme", 2, "Engineer")]})
+        self.assertEqual(self.run_(source, FakeCatalog("acme"), DAY1).new_matches, [])
+        source.jobs["acme"] = [job("acme", 1, "Digital Product Designer, Strategy"), job("acme", 2, "Engineer")]
+        r = self.run_(source, FakeCatalog("acme"), DAY2)
+        self.assertEqual([s.job.job_id for s in r.new_matches], ["1"])
+        rec = self.store.jobs.of_company("acme")["1"]
+        self.assertEqual((rec["first_seen"], rec["matched_at"], rec["matched_why"]), (DAY1, DAY2, "title"))
+        self.assertEqual(self.run_(source, FakeCatalog("acme"), DAY3).new_matches, [])      # only once
+
+    def test_titles_edited_before_0_2_20_are_judged_once(self):
+        source = FakeSource({"acme": [job("acme", 1)]})
+        self.run_(source, FakeCatalog("acme"), DAY1)
+        mark = filters_mark(self.store.settings.get().filters).split(".")[0]
+        recs = self.store.jobs.of_company("acme")
+        recs["1"] = {k: recs["1"][k] for k in ("first_seen", "last_seen", "title", "url")} | {"judged": mark}
+        self.store.jobs.save("acme", recs)
+        self.assertEqual(len(self.run_(source, FakeCatalog("acme"), DAY2).new_matches), 1)
+        self.assertEqual(self.store.jobs.of_company("acme")["1"]["matched_why"], "title")
+
+    def test_job_let_in_by_new_settings_says_so(self):
+        source = FakeSource({"acme": [job("acme", 1, desc="12+ years of experience in design.")]})
+        self.assertEqual(self.run_(source, FakeCatalog("acme"), DAY1).new_matches, [])
+        old = self.store.settings.get()
+        self.store.settings.save(old.changed("filters", experience_years=(3, 15)))
+        self.assertEqual(len(self.run_(source, FakeCatalog("acme"), DAY2).new_matches), 1)
+        self.assertEqual(self.store.jobs.of_company("acme")["1"]["matched_why"], "search")
 
     def test_missing_places_are_looked_up_once(self):
         listed = [job("acme", 1, locs=()), job("acme", 2, locs=())]

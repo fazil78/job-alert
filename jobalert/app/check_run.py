@@ -74,9 +74,13 @@ class _Fetched:
     candidates: list = field(default_factory=list)      # new jobs whose title matched, with descriptions
 
 
+JUDGING = ".2"      # change it to have every job that was left out judged again, once
+                    # (2: jobs whose title was edited before 0.2.20, which were never judged again)
+
+
 def filters_mark(config):
     """A short fingerprint of the filter settings: a job judged under other settings is judged again."""
-    return hashlib.sha256(json.dumps(to_dict(config), sort_keys=True).encode()).hexdigest()[:8]
+    return hashlib.sha256(json.dumps(to_dict(config), sort_keys=True).encode()).hexdigest()[:8] + JUDGING
 
 
 def _fetch_company(company, titles, store, source, filter_config, at, refused=None, checked_before=False):
@@ -97,7 +101,7 @@ def _fetch_company(company, titles, store, source, filter_config, at, refused=No
     rec = lifecycle.reconcile(stored, jobs, at, checked_before)
     mark = filters_mark(filter_config)
     new = set(rec.new)
-    again = {jid for jid, r in stored.items() if not r.get("matched") and not r.get("hidden_reason")
+    again = {jid for jid, r in rec.records.items() if not r.get("matched") and not r.get("hidden_reason")
              and r.get("judged", mark) != mark}
     candidates = []
     for job in filtering.title_matches([j for j in jobs if j.job_id in new | again], filter_config):
@@ -144,6 +148,8 @@ def _record_company(store, settings, fetched, at, statuses):
     filtered = filtering.apply(fetched.candidates, settings.filters)
     scored = scoring.rank(filtered, settings.scoring, lambda _: company.industries)
     mark, again = filters_mark(settings.filters), set(rec.records) - set(rec.new)
+    settings_mark = mark.split(".")[0]       # judged before under these same settings: its title changed
+    retitled = {jid for jid in again if rec.records[jid].get("judged", mark).split(".")[0] in ("", settings_mark)}
     for jid, found in fetched.pages.items():
         r = rec.records[jid]
         r["page_looked"] = at
@@ -166,7 +172,8 @@ def _record_company(store, settings, fetched, at, statuses):
             repost_hint=hint, shown_because_new_company=rec.first_fetch)
         rec.records[job.job_id].pop("judged", None)
         if job.job_id in again:
-            rec.records[job.job_id]["matched_at"] = at     # an old posting the person's new settings let in
+            rec.records[job.job_id].update(                # an old posting let in by a new title or new settings
+                matched_at=at, matched_why="title" if job.job_id in retitled else "search")
         if job.description:
             store.descriptions.save(company.name, job.job_id, job.description)
     store.jobs.save(company.name, rec.records)

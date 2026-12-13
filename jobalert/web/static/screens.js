@@ -28,7 +28,7 @@ const tagText = (t) => t.reposted ? `Reposted on ${shortDay(t.reposted)}` : t.cl
 export const postedText = (j) => j.posted_day ? (j.posted_over_month ? 'Over a month ago' : shortDay(j.posted_day)) : 'Not shown';
 const REASONS = [
   ['Taken down and put back', 'the company removed the posting and later listed it again.'],
-  ['Edited', 'the company changed the title or details, so it matched your search only after the edit.'],
+  ['Edited', 'the company changed the title or details, so it matched your search only after the edit.', 'title'],
   ['Not public at first', 'some jobs are posted for employees or agencies first and opened to everyone later.'],
   ['Just started reading this company', 'Job Alert began checking its site that day.', 'new_company'],
   ['Your search changed', 'you added a title, place or other setting that let this job in.', 'search'],
@@ -37,6 +37,7 @@ const REASONS = [
 function foundInfo(j, emails) {
   const found = shortDay(j.found), posted = j.posted_day ? (j.posted_over_month ? 'over a month ago' : shortDay(j.posted_day)) : '';
   const known = { new_company: `Job Alert started checking ${j.company}'s site on ${found}, so jobs already posted there show up as found that day.`,
+    title: (x) => `The company changed the title. It matched under the new one on ${shortDay(x.at)}.`,
     search: (x) => `It matched after you changed your search on ${shortDay(x.at)}.` };
   let more = false;
   return info(`About the Found date: ${found}`, (close, redraw) => {

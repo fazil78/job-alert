@@ -10,7 +10,7 @@ from datetime import date
 # to plain facts every version reads the same way (first_seen, last_seen, closed, title, ...).
 WORKED_OUT = ("matched", "hidden_reason", "judged", "locations", "posted", "requisition_id",
               "fit_label", "fit_reason", "score", "low_score", "score_why", "tags", "rank_lower",
-              "filter_reasons", "repost_hint", "shown_because_new_company", "matched_at",
+              "filter_reasons", "repost_hint", "shown_because_new_company", "matched_at", "matched_why",
               "page_looked", "place_looked")
 
 # Plain facts about whether and when the job was seen: taken together from whichever copy saw

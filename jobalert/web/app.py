@@ -222,7 +222,7 @@ class App:
         if found and first_read(company) == found:
             why.append({"kind": "new_company"})
         if r.get("matched_at"):
-            why.append({"kind": "search", "at": r["matched_at"]})
+            why.append({"kind": r.get("matched_why") or "search", "at": r["matched_at"]})
         return {"found": found, "posted_day": pday.isoformat() if pday else "", "posted_over_month": over,
                 "age": (pday or fday).isoformat() if (pday or fday) else "", "found_why": why}
 

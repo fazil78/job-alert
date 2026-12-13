@@ -33,6 +33,11 @@ def reconcile(stored, jobs, at, checked_before=False):
         # a source may report a job it didn't re-read with an empty title: keep what's stored
         rec.pop("missing_since", None)
         rec.update(last_seen=at, title=job.title or rec.get("title", ""), url=job.url or rec.get("url", ""))
+    for jid in current & set(stored):           # the company edited the title: a job left out under the
+        rec = records[jid]                      # old one is judged again (check_run reads "judged")
+        if rec.get("title") != stored[jid].get("title") and not rec.get("matched"):
+            rec["judged"] = ""
+            rec.pop("hidden_reason", None)
     for jid, rec in records.items():
         if jid in current or rec.get("closed"):
             continue
