@@ -1,7 +1,7 @@
 // Starts the app: the header, which screen is shown, banners, and keeping a long-open tab fresh.
 import { h, fill, get, post, ago, toast, oops, banner, plural, ask, startSession, session, button } from './lib.js';
 import { checkEnded, quietResult, jobs, job, companies, yourself, activity } from './screens.js';
-import { settings, edit } from './settings.js';
+import { settings, edit, updateBox } from './settings.js';
 import { setup, replaceToken, switchGithub, switchLocal } from './setup.js';
 
 const root = document.getElementById('app');
@@ -52,12 +52,13 @@ function watch() {
   timer = setTimeout(async () => {
     const before = [s.check.running, s.rescore.running, s.quiet.running, s.update.state].join();
     try {
+      if (s.update.state === 'running') await startSession();          // the update restarted Job Alert: is this page now the old one?
       await ctx.refreshState();
+      document.getElementById('updates')?.replaceWith(updateBox(ctx));  // even if the rest can't be redrawn now (someone is typing)
       const now = ctx.state, after = [now.check.running, now.rescore.running, now.quiet.running, now.update.state].join();
       if (s.check.running && !now.check.running) { const m = checkEnded(s.check, now); if (m) toast(m); }
       if (s.quiet.running && !now.quiet.running && now.quiet.names?.length) toast(quietResult(now.quiet));   // Re-check: Activity keeps the record
       if (after !== before || ['activity', 'companies'].includes(current) && (now.check.running || now.quiet.running)) await quietly();
-      if (s.update.state === 'running') await startSession();
     } catch (e) { timer = setTimeout(watch, 5000); }
   }, 4000);
 }

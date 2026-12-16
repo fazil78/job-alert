@@ -1,5 +1,5 @@
 // The search and fit forms (used in Setup and in Settings), and the Settings screen.
-import { h, fill, get, post, when, shortDay, plural, toast, oops, button, ask, banner, outside, radios, check, select, download, newId } from './lib.js';
+import { h, fill, get, post, when, shortDay, plural, toast, oops, button, ask, banner, outside, radios, check, select, download, newId, session } from './lib.js';
 
 // ---- a list of words as chips
 export function chips(words, changed, addLabel, suggest) {
@@ -116,6 +116,26 @@ export const hoursText = (n) => n === 1 ? 'Every hour' : `Every ${n} hours`;
 const few = (list, n) => list.length ? list.slice(0, n).join(', ') + (list.length > n ? ` +${list.length - n}` : '') : 'None';
 const GITHUB_HAS = ['An email as soon as new jobs that fit you are found', 'A job check each night, even while your computer is off or asleep', 'The same job list, statuses and notes on every computer you use', 'A way to go back to an earlier version of your list', 'Your list stays safe if your computer is lost or replaced'];
 
+// Settings > About: the version, and the update's one next step. After an update that step is Reload: this
+// page is still the old one, and says so until it's reloaded (session.changed lives and dies with the page).
+export function updateBox(ctx) {
+  const s = ctx.state, u = s.update, running = u.state === 'running', old = session.changed && !running;
+  const again = async () => { await ctx.refreshState(); document.getElementById('updates')?.replaceWith(updateBox(ctx)); };
+  return h('div', { id: 'updates', class: 'stack' },
+    h('p', { class: 's14', role: 'status' }, running ? `Updating: ${u.message}…` : old ? `Job Alert was updated to version ${s.version}. Reload this page to finish.`
+      : u.available ? `Version ${u.available} is available (you have ${s.version}). Your jobs and settings are kept.` : `Version ${s.version}. This is the newest version we know of.`),
+    u.state === 'failed' && !old && banner('bad', u.message),
+    old ? h('div', {}, h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, 'Reload'))
+      : running ? null
+      : u.available ? h('div', {}, button(u.state === 'failed' ? 'Try again' : 'Update now', async () => { await post('update_now'); await again(); }, { class: 'primary' }))
+      : h('div', {}, button('Check for updates', async () => {
+        const r = await post('check_updates');
+        if (!r.ok) return toast('Couldn\'t reach GitHub. Try again when you\'re online.');
+        if (!r.available) return toast(`You have the newest version (${s.version}).`);
+        await again();
+      })));
+}
+
 export async function settings(main, ctx) {
   const data = await loadForm(), s = ctx.state, f = data.filters, sc = data.scoring, github = s.storage === 'github';
   ctx.title('Settings');
@@ -147,7 +167,6 @@ export async function settings(main, ctx) {
     } catch (e) { oops(e); }
   } });
   const sections = [['search', 'What you\'re looking for'], ['fit', 'What makes a good fit'], ['companies', 'Companies'], ['checking', 'Checking and pausing'], ['storage', 'Storage and sync'], github && ['notify', 'Notifications'], github && ['github', 'GitHub access'], ['data', 'Your data'], ['about', 'About and updates']].filter(Boolean);
-  const u = s.update;
   fill(main, h('div', { class: 'settings' },
     h('nav', { 'aria-label': 'Settings sections' }, sections.map(([id, t]) => h('button', { onclick: () => { const el = document.getElementById(`s-${id}`); el.scrollIntoView({ behavior: 'smooth' }); el.focus({ preventScroll: true }); } }, t))),
     h('div', {}, h('div', { class: 'stack' }, h('h1', { tabindex: -1 }, 'Settings'), h('p', { class: 'muted s14' }, `Everything you chose during setup can be changed here.${github ? ' Settings are saved to your repository, so your other computers get them too.' : ''}`)),
@@ -174,15 +193,7 @@ export async function settings(main, ctx) {
       card('data', 'Your data', h('div', { class: 'row' }, button('Export jobs to CSV', async () => download('job-alert-jobs.csv', `﻿${await get('export_csv')}`, 'text/csv')),
         button('Export settings', async () => download('job-alert-settings.json', JSON.stringify(await get('export_settings'), null, 1), 'application/json')), h('button', { onclick: () => file.click() }, 'Import settings'), file),
         h('p', { class: 'muted s13' }, 'The CSV opens in any spreadsheet app and includes each job\'s status, dates and notes. Exported settings never include your access token or notes, so they\'re safe to share with a friend as a starting point.')),
-      card('about', 'About Job Alert', h('p', { class: 's14' }, u.available ? `Version ${u.available} is available (you have ${s.version}). Your jobs and settings are kept.` : `Version ${s.version}. This is the newest version we know of.`),
-        u.state === 'running' && h('p', { class: 's14', role: 'status' }, `Updating: ${u.message}…`), u.state === 'failed' && banner('bad', u.message),
-        u.available && u.state !== 'running' && h('div', {}, button(u.state === 'failed' ? 'Try again' : 'Update now', async () => { await post('update_now'); await reload(); }, { class: 'primary' })),
-        !u.available && u.state !== 'running' && h('div', {}, button('Check for updates', async () => {
-          const r = await post('check_updates');
-          if (!r.ok) return toast('Couldn\'t reach GitHub. Try again when you\'re online.');
-          if (!r.available) return toast(`You have the newest version (${s.version}).`);
-          await reload();
-        })),
+      card('about', 'About Job Alert', updateBox(ctx),
         h('h3', {}, 'Uninstall'), h('p', { class: 's14' }, `Removes Job Alert from this computer: its schedule, launcher${github ? ' and saved token. Your repository and everything in it stays on GitHub. Job Alert is also paused, so the cloud check stops checking and emailing.' : '. Your jobs stay in a folder on this computer.'}`),
         h('div', {}, button('Uninstall from this computer', async () => {
           if (!await ask({ title: 'Uninstall Job Alert from this computer?', yes: 'Uninstall', danger: true, body: h('p', {}, 'Checks stop, and this page stops working. Your jobs, statuses and notes are kept.') })) return;
