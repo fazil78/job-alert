@@ -24,6 +24,17 @@ class HealthTest(unittest.TestCase):
         self.assertFalse(h.broken)
         self.assertEqual(h.last_ok, day(4))
 
+    def test_refused_for_three_days_is_unread_until_a_good_read(self):
+        h = CompanyHealth(last_ok=day(1))
+        for d in (1, 2, 3):
+            h = health.note_refusal(health.note_refusal(h, day(d)), day(d))
+        self.assertFalse(h.unread)                          # day 1 had a good read
+        h = health.note_refusal(h, day(4))
+        self.assertTrue(h.unread and not h.broken)
+        self.assertEqual(health.apply_outcome(h, OK, day(5))[0].skipped_days, [])
+        # another computer on an older version read it: that counts, whatever the list says
+        self.assertFalse(CompanyHealth.from_dict({**h.to_dict(), "last_ok": day(4)}).unread)
+
     def test_skipped_changes_nothing(self):
         h = CompanyHealth(failed_days=["2026-11-01"])
         self.assertEqual(health.apply_outcome(h, SKIPPED, day(2))[0], h)

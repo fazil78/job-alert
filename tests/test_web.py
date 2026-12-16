@@ -187,6 +187,48 @@ class CompaniesTest(Base):
         self.assertRaises(Problem, self.app.company_action, "exclude", "Not a company")
         self.assertRaises(Problem, self.app.company_action, "fly", name)
 
+    def test_activity_lists_app_updates(self):
+        for at, version in (("2026-12-01T10:00:00Z", "0.2.1"), ("2026-12-02T10:00:00Z", "0.2.3"), ("2026-12-03T10:00:00Z", "0.2.3")):
+            self.store.runs.record("laptop", {"status": "ok", "new": 0, "version": version}, at=at)
+        self.store.runs.record("cloud", {"status": "ok", "new": 0, "version": "0.2.9"}, at="2026-12-04T10:00:00Z")
+        self.assertEqual(self.app.activity()["updates"],
+                         [{"at": "2026-12-02T10:00:00Z", "from": "0.2.1", "to": "0.2.3", "by": True}])
+        self.install.save(version="0.2.3")
+        local.note_update(self.install, "0.2.3")                # installed again: not an update
+        local.note_update(self.install, "0.2.22")
+        new = self.app.activity()["updates"][-1]
+        self.assertEqual((new["from"], new["to"], new.get("by")), ("0.2.3", "0.2.22", None))
+
+    def test_a_refused_recheck_is_reported(self):
+        from jobalert.domain.errors import RateLimited
+        name = next(c.name for c in self.app.services.catalog.companies() if c.source == "workday" and not c.careers_url)
+        self.store.companies.save_states({name: {"failed_days": ["2026-12-01", "2026-12-02", "2026-12-03"]}})
+        with mock.patch("jobalert.adapters.readers.ReaderJobSource.fetch", side_effect=RateLimited("429")), \
+                mock.patch("jobalert.app.check_run.RETRY_PAUSE", 0), \
+                mock.patch("jobalert.adapters.network.InternetCheck.online", return_value=True):
+            r = background.run(self.install, "quiet", [name], wait=0)
+        self.assertEqual((r["refused"], r["board"], r["needs_reader"]), ([name], "workday", []))
+        self.assertTrue(self.store.companies.states()[name]["failed_days"])
+
+    def test_work_whose_process_ended_isnt_running(self):
+        done = subprocess.Popen([sys.executable, "-c", "pass"])
+        done.wait()
+        background.report(self.install, "quiet", 0, 1, pid=done.pid)
+        self.assertTrue(background.progress(self.install, "quiet")["stopped"])      # it blocked Re-check for 20 minutes
+        background.report(self.install, "quiet", 0, 1)
+        self.assertTrue(background.progress(self.install, "quiet")["running"])
+
+    def test_possibly_the_same_lists_every_pair_and_counts_down(self):
+        pairs = self.app.companies()["suggestions"]
+        self.assertGreater(len(pairs), 20)           # it used to stop at 20, so the count never moved
+        a, b = pairs[0], pairs[1]
+        self.app.company_action("merge", a["keep"], other=a["other"])
+        self.assertEqual(len(self.app.companies()["suggestions"]), len(pairs) - 1)
+        self.app.company_action("separate", b["keep"], other=b["other"])
+        self.assertEqual(len(self.app.companies()["suggestions"]), len(pairs) - 2)
+        self.app.company_action("unmerge", a["keep"], other=a["other"])
+        self.assertEqual(len(self.app.companies()["suggestions"]), len(pairs) - 1)
+
     def test_check_yourself(self):
         rows = self.app.check_yourself()["companies"]
         self.assertTrue(rows and all(r["reason"] for r in rows))

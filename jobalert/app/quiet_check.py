@@ -34,6 +34,8 @@ class QuietReport:
 def _still_works(source, company):
     try:
         return bool(source.fetch(company, [""]))
+    except RateLimited:
+        raise
     except Exception:
         return False
 
@@ -56,6 +58,9 @@ def quiet_check(store, catalog, finder, source, now=None, only=None, everyone=Fa
         company = companies[name]
         try:
             found = finder.find(company)
+            works = _still_works(source, company) if found is None else None
+            if found is not None and (healths[name].failed_days or healths[name].skipped_days):
+                works = _still_works(source, replace(company, source=found.source, detail=found.detail))
         except RateLimited:
             report.skipped.append(name)
             if progress:
@@ -63,7 +68,6 @@ def quiet_check(store, catalog, finder, source, now=None, only=None, everyone=Fa
             continue
         h = healths[name]
         h.last_quiet_check = at
-        works, board = (_still_works(source, company) if found is None else None), company
         if found is None and works:
             h.needs_reader = False
             report.unchanged.append(name)
@@ -74,16 +78,12 @@ def quiet_check(store, catalog, finder, source, now=None, only=None, everyone=Fa
             h.needs_reader = False
             moves[name] = {"source": found.source, "detail": found.detail}
             report.moved[name] = f"{found.source} {found.detail}"
-            board = replace(company, source=found.source, detail=found.detail)
         else:
             h.needs_reader = False
             report.unchanged.append(name)
-        if h.failed_days:      # it failed in recent checks: if it reads now, it's no longer "couldn't be checked"
-            if works is None:
-                works = _still_works(source, board)
-            if works:
-                h.failed_days = []
-                report.working_again.append(name)
+        if works and (h.failed_days or h.skipped_days):      # it reads now: no longer "couldn't be checked"
+            h.failed_days, h.skipped_days = [], []
+            report.working_again.append(name)
         updated[name] = h.to_dict()
         report.checked.append(name)
         if progress:

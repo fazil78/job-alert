@@ -14,6 +14,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
 from .. import __version__
+from ..adapters import pace
 from ..adapters.http import failure_kind
 from ..core import filtering, health, lifecycle, scoring
 from ..core.health import FAILED, OK, SKIPPED, CompanyHealth
@@ -27,11 +28,11 @@ from .quiet_check import quiet_check
 from .refilter import refilter, tidy
 from .repair import FULL_PLACES, repair
 
-WORKERS = 8
+WORKERS = 8                # half of them for platforms many companies share (SHARED_HOSTS)
 SHARED_HOSTS = {"workday"}     # sources where one refusal means the whole platform is refusing this computer
 SHARED_BOARDS = {"workday", "greenhouse", "oracle", "lever", "ashby", "smartrecruiters", "icims", "workable", "ukg"}
 HEARTBEAT_SECONDS = 30     # report which companies are still being fetched this often
-RETRY_PAUSE = 30           # seconds before companies that failed get their second try
+RETRY_PAUSE = 30           # seconds before companies that failed or were refused get their second try
 SLEPT_SECONDS = 20         # a longer gap between the clock and the time awake: the computer slept
 SUMMARY_CHARS = 600        # shorter descriptions are teasers (Oracle, Phenom...): fetch the full one
 
@@ -46,8 +47,9 @@ class RunReport:
     checked: int = 0
     failed: dict = field(default_factory=dict)          # company -> error text (it failed twice)
     failed_why: dict = field(default_factory=dict)      # company -> (kind of failure, job board)
-    recovered: int = 0                                  # failed at first, read on the second try
-    skipped: list = field(default_factory=list)         # rate-limited this run (not a failure)
+    recovered: int = 0                                  # failed or refused at first, read on the second try
+    skipped: list = field(default_factory=list)         # rate-limited this run, twice (not a failure)
+    skipped_board: dict = field(default_factory=dict)   # company -> job board, for those
     broken: list = field(default_factory=list)          # companies now broken (3+ failed days)
     returned: list = field(default_factory=list)        # defunct companies that work again
     first_fetch: list = field(default_factory=list)     # companies fetched for the first time (Q3.1)
@@ -65,6 +67,12 @@ class RunReport:
             out["only"] = list(self.only)
         if self.skipped:
             out["skipped_names"] = sorted(self.skipped)
+            boards = {}
+            for name in out["skipped_names"]:
+                board = self.skipped_board.get(name, "")
+                boards.setdefault(board if board in SHARED_BOARDS else "", []).append(name)
+            out["skipped_why"] = [{**({"board": b} if b else {}), "names": n}
+                                  for b, n in sorted(boards.items(), key=lambda x: -len(x[1]))]
         if self.failed:
             out["failed_names"] = sorted(self.failed)
             out["failed_why"] = self._why()
@@ -250,7 +258,9 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
         companies = [c for c in companies if c.name in set(only)]
     titles = list(settings.filters.titles)
     statuses = {k: (v.get("status"), v.get("at", "")) for k, v in store.statuses.all().items()}
-    healths = {c.name: CompanyHealth.from_dict(store.companies.states().get(c.name)) for c in companies}
+    states = store.companies.states()
+    healths = {c.name: CompanyHealth.from_dict(states.get(c.name)) for c in companies}
+    companies.sort(key=lambda c: healths[c.name].last_ok)      # unread the longest first: a stopped or refused check catches up
 
     # Fetch in parallel; save each successful company as soon as it's done, so a stopped run
     # keeps its work. Failures are only counted at the end, once we know whether the whole
@@ -262,7 +272,7 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
     def fetch_all(batch, done_count=0, again=False):
         """Fetch a batch, recording each company as it finishes."""
         nonlocal placed, new_scored
-        pending = {pool.submit(_fetch_company, c, titles, store, source, settings.filters, at, refused,
+        pending = {(shared if c.source in SHARED_HOSTS else pool).submit(_fetch_company, c, titles, store, source, settings.filters, at, refused,
                                bool(healths[c.name].last_ok)): c.name
                    for c in batch}
         while pending:
@@ -293,17 +303,23 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
                         new_scored += scored
                 elif f.outcome == SKIPPED:
                     report.skipped.append(f.company.name)
+                    report.skipped_board[f.company.name] = f.company.source
                 else:
                     failures[f.company.name] = f
                 if progress and not again:
                     progress(done_count, len(companies), f.company.name, f.outcome, sorted(pending.values()),
                              time.time() - t0)
 
-    with ThreadPoolExecutor(WORKERS) as pool:
+    half = max(1, WORKERS // 2)        # a slow or refusing Workday never holds up the other companies
+    with ThreadPoolExecutor(half) as shared, ThreadPoolExecutor(max(1, WORKERS - half)) as pool:
         fetch_all(companies)
-        if failures and connectivity.online():     # a site's bad moment, or the computer slept: one more try
+        # a site's bad moment, the computer slept, or too many requests: one more try (the cloud is simply refused)
+        retry = [c for c in companies if c.name in failures or c.name in report.skipped and where != "cloud"]
+        if retry and connectivity.online():
             time.sleep(min(RETRY_PAUSE, 5) if only else RETRY_PAUSE)     # Re-check: someone is waiting
-            retry = [c for c in companies if c.name in failures]
+            pace.second_chance()
+            again = {c.name for c in retry}
+            report.skipped = [n for n in report.skipped if n not in again]
             failures.clear()
             fetch_all(retry, done_count=len(companies), again=True)
     report.failed = {n: f.error for n, f in failures.items()}
@@ -312,7 +328,12 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
     if placed:
         refilter(store)                # some of them turn out to be elsewhere
 
-    if health.is_connection_failure(outcomes):
+    if where == "laptop":              # the cloud is refused every time; this computer shouldn't be
+        for name in report.skipped:
+            updated_health[name] = health.note_refusal(healths[name], at).to_dict()
+    if only:
+        pass      # a Re-check says what happened; only full checks count failures
+    elif health.is_connection_failure(outcomes):
         report.status = "connection_failure"      # the user's connection: failure counts don't change
     else:
         for name in failures:

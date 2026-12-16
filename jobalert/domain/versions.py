@@ -31,6 +31,22 @@ def newer(a, b):
     return parse(a) > parse(b)
 
 
+def updates_seen(history, recorded=()):
+    """When this computer got each new version: the recorded updates, and for older ones (not recorded
+    before 0.2.22) the first check made with a version newer than all before it, marked "by".
+    history: runs.json's list, oldest first."""
+    out, known, last = list(recorded), {u["to"] for u in recorded}, ""
+    for run in history:
+        v = run.get("version", "")
+        if run.get("where") != "laptop" or not v:
+            continue
+        if last and newer(v, last) and v not in known:
+            out.append({"at": run["at"], "from": last, "to": v, "by": True})
+        if newer(v, last):
+            last = v
+    return sorted(out, key=lambda u: u["at"])
+
+
 BEHIND_DAYS = 3
 
 

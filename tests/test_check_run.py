@@ -15,6 +15,7 @@ from jobalert.adapters.storage import Store  # noqa: E402
 from jobalert.app import run_check  # noqa: E402
 from jobalert.app.check_run import filters_mark  # noqa: E402
 from jobalert.domain import CompanySource, Job  # noqa: E402
+from jobalert.core.health import CompanyHealth  # noqa: E402
 from jobalert.domain.errors import RateLimited  # noqa: E402
 from jobalert.app import check_run as check_run_module  # noqa: E402
 
@@ -242,6 +243,37 @@ class CheckRunTest(unittest.TestCase):
         r = self.run_(source, FakeCatalog("acme", "beta"), DAY1)
         self.assertEqual(r.skipped, ["acme"])
         self.assertEqual(r.failed, {})
+
+    def test_refused_companies_get_a_second_try_and_go_first_next_time(self):
+        class Busy(FakeSource):
+            asked, refuse = [], 1
+
+            def fetch(self, company, titles, seen_urls=frozenset()):
+                Busy.asked.append(company.name)
+                if company.name in ("wa", "wb") and Busy.asked.count(company.name) <= (99 if company.name == "wb" else 1):
+                    raise RateLimited("429")
+                return super().fetch(company, titles, seen_urls)
+        catalog = FakeCatalog("acme", "wa", "wb", "wc")
+        catalog.list = [dataclasses.replace(c, source="workday") if c.name.startswith("w") else c for c in catalog.list]
+        r = self.run_(Busy({"wa": [job("wa", 1)]}), catalog, DAY1)
+        self.assertEqual((r.skipped, r.recovered, r.failed), (["wb"], 1, {}))
+        self.assertEqual([s.job.company for s in r.new_matches], ["wa"])
+        self.assertEqual(r.summary()["skipped_why"], [{"board": "workday", "names": ["wb"]}])
+        Busy.asked.clear()
+        with mock.patch.object(check_run_module, "WORKERS", 1):
+            self.run_(Busy(), catalog, DAY2)
+        self.assertEqual([n for n in Busy.asked if n.startswith("w")][0], "wb")          # unread the longest
+        for d in (DAY3, DAY4):
+            r = self.run_(Busy(), catalog, d)
+        states = self.store.companies.states()
+        self.assertTrue(CompanyHealth.from_dict(states["wb"]).unread)
+        self.assertEqual(r.broken, [])                                                  # not a failure, not in emails
+
+    def test_a_failed_recheck_says_so_and_counts_nothing(self):
+        source = FakeSource(errors={"acme": requests.Timeout("slow")})
+        r = run_check(self.store, source, FakeCatalog("acme", "beta"), FakeConnectivity(True), now=DAY1, only=["acme"])
+        self.assertEqual((r.status, r.failed_why), ("ok", {"acme": ("slow", "fake")}))      # not "no internet"
+        self.assertEqual(self.store.companies.states().get("acme", {}).get("failed_days", []), [])
 
     def test_broken_after_three_days(self):
         source = FakeSource({"beta": [], "gamma": []}, errors={"acme": ValueError("site changed")})

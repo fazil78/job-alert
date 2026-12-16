@@ -11,15 +11,21 @@ def is_connection_failure(outcomes):
     return bool(attempted) and sum(o == FAILED for o in attempted) > len(attempted) / 2
 
 
+def note_refusal(health, now):
+    """This computer was told "too many requests": not a failure, but worth saying when it lasts for days."""
+    day = now[:10]
+    return health if day in health.skipped_days else dataclasses.replace(health, skipped_days=[*health.skipped_days, day])
+
+
 def apply_outcome(health, outcome, now, found_new=False):
     """New CompanyHealth after one run. Returns (health, event) where event is
     "returned" when a defunct company works again (it returns automatically, Q12.3),
     "broke" on the run that makes it broken, or ""."""
     day = now[:10]
-    h = dataclasses.replace(health, failed_days=list(health.failed_days))
+    h = dataclasses.replace(health, failed_days=list(health.failed_days), skipped_days=list(health.skipped_days))
     event = ""
     if outcome == OK:
-        h.failed_days, h.last_ok = [], now
+        h.failed_days, h.skipped_days, h.last_ok = [], [], now
         if found_new:
             h.last_new = now
         if h.defunct:

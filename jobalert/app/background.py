@@ -3,6 +3,7 @@
 Each kind writes its progress to <install>/progress/<kind>.json, which the page reads. The web
 server stops when nobody uses it, so this work runs in its own process."""
 import json
+import os
 import subprocess
 import sys
 import time
@@ -30,8 +31,26 @@ def _again(install, kind):
     return install.base / "progress" / f"{kind}.again"
 
 
-def report(install, kind, done, total, running=True, **more):
-    write_atomic(_file(install, kind), json.dumps({"done": done, "total": total, "running": running, "at": now_iso(), **more}))
+def report(install, kind, done, total, running=True, pid=None, **more):
+    """pid: the process doing the work (this one unless told otherwise; 0: it's only being started)."""
+    write_atomic(_file(install, kind), json.dumps({"done": done, "total": total, "running": running, "at": now_iso(),
+                                                   "pid": os.getpid() if pid is None else pid, **more}))
+
+
+def _gone(pid):
+    """True if the process doing the work has ended (the computer restarted, it was stopped...)."""
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:      # one this server started: ended, not yet collected
+            return True
+    except (ChildProcessError, OSError):
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:                                    # someone else's process: it exists
+        pass
+    return False
 
 
 def progress(install, kind, now=None):
@@ -41,14 +60,17 @@ def progress(install, kind, now=None):
         p = json.loads(f.read_text())
     except (OSError, ValueError):
         return {}
-    if p.get("running") and parse_iso(now or now_iso()) - parse_iso(p["at"]) > (WAITING if p.get("waiting") else STALE):
-        p.update(running=False, stopped=True)
+    if p.get("running"):
+        starting = p.get("waiting") or p.get("pid") == 0
+        late = parse_iso(now or now_iso()) - parse_iso(p["at"]) > (WAITING if starting else STALE)
+        if late or p.get("pid") and _gone(p["pid"]):
+            p.update(running=False, stopped=True)
     return p
 
 
 def ask_for_check(install):
     """The Check now button. The schedule's own process does the check, so it goes on without the page."""
-    report(install, "check", 0, 0, waiting=True)
+    report(install, "check", 0, 0, pid=0, waiting=True)
     write_atomic(install.base / "check-now", now_iso())
 
 
@@ -68,7 +90,7 @@ def start(install, kind, *args):
     if progress(install, kind).get("running"):
         _again(install, kind).touch()             # e.g. settings changed again: it starts over when done
         return False
-    report(install, kind, 0, 0, **({"names": list(args)} if kind == "quiet" and args else {}))   # a one-company Re-check only toasts
+    report(install, kind, 0, 0, pid=0, **({"names": list(args)} if kind == "quiet" and args else {}))   # a one-company Re-check only toasts
     install.logs.mkdir(parents=True, exist_ok=True)
     with open(install.logs / f"{kind}.log", "a") as log:
         subprocess.Popen([sys.executable, "-m", "jobalert", "background", "--base", str(install.base), kind, *args],
@@ -93,9 +115,12 @@ def _quiet(install, services, names):
     if names:          # the per-company Re-check: then everything a check does, for just these
         from .scheduled import recheck_run
         run = recheck_run(services, names)
+        if run.ran and run.report.skipped:
+            out["board"] = run.report.summary()["skipped_why"][0].get("board", "")
         if run.ran:
             out.update(status=run.report.status, new=len(run.report.new_matches), low_score=len(run.report.low_score),
-                       failed=dict(run.report.failed), emailed=bool(run.alert))
+                       failed=dict(run.report.failed), emailed=bool(run.alert), refused=list(run.report.skipped),
+                       failed_why={n: {"why": why, "board": board} for n, (why, board) in run.report.failed_why.items()})
     return out
 
 
@@ -109,6 +134,7 @@ def run(install, kind, names=(), wait=WAIT_SECONDS):
         with single_run(install.base / "check.lock") as mine:
             if mine:
                 try:
+                    report(install, kind, 0, 0, **({"names": list(names)} if names else {}))
                     result = KINDS[kind](install, build(install.data), list(names))
                     while kind == "rescore" and _again(install, kind).exists():
                         _again(install, kind).unlink()

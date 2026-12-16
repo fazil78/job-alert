@@ -107,11 +107,19 @@ def open_app(install, manager=None, open_url=webbrowser.open):
     return message
 
 
+def note_update(install, version, keep=50):
+    """Remember when this computer got a new version (the Activity page lists it)."""
+    before = install.info().get("version", "")
+    if before and before != version:
+        install.save(updates=(install.info().get("updates", []) + [{"at": now_iso(), "from": before, "to": version}])[-keep:])
+
+
 def register(install, version, manager=None):
     """Last step of setup (the venv is already in place): choose a port, write and load the schedule."""
     install.make_folders()
     if not ports.is_job_alert(install.port, timeout=2):
         install.save(port=ports.free_port(install.port))
+    note_update(install, version)
     install.save(version=version)
     manager = manager or default_manager(install)
     manager.write()

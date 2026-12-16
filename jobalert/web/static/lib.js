@@ -89,15 +89,21 @@ export function ago(text) {
 export const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many || `${one}s`}`;
 
 // ---- messages
-// Messages stay, newest at the bottom, until closed with × (or Dismiss all). Too many to fit: the stack scrolls.
+// Messages go by themselves after 30 s, or when closed with × (or Dismiss all). One being pointed at or
+// tabbed into waits. Newest at the bottom; too many to fit: the stack scrolls.
+const TOAST_MS = 30000;
 export function toast(message, action, run) {
   const box = document.getElementById('toast');
   const list = box.querySelector('.toasts') || box.appendChild(h('div', { class: 'toasts' }));
-  const close = () => { item.remove(); tidy(); };
-  const item = h('div', { class: 'toast' }, h('span', {}, message),
+  let timer;
+  const stay = () => clearTimeout(timer);
+  const close = () => { stay(); item.remove(); tidy(); };
+  const leave = () => { stay(); timer = setTimeout(close, TOAST_MS); };
+  const item = h('div', { class: 'toast', onmouseenter: stay, onmouseleave: leave, onfocusin: stay, onfocusout: leave }, h('span', {}, message),
     action && h('button', { class: 'link', onclick: () => { close(); run(); } }, action),
     h('button', { class: 'close', 'aria-label': 'Close message', title: 'Close', onclick: close }, '×'));
   list.append(item);
+  leave();
   tidy();
   list.scrollTop = list.scrollHeight;
 }
@@ -106,7 +112,7 @@ function tidy() {
   const list = box.querySelector('.toasts');
   const many = list && list.children.length > 1;
   let all = box.querySelector('.dismiss-all');
-  if (many && !all) box.prepend(h('button', { class: 'dismiss-all', onclick: () => fill(box) }, 'Dismiss all'));
+  if (many && !all) box.append(h('button', { class: 'dismiss-all', onclick: () => fill(box) }, 'Dismiss all'));
   if (!many && all) all.remove();
   if (list && !list.children.length) fill(box);
 }

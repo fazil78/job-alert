@@ -59,7 +59,7 @@ const tags = (list) => list.length ? h('div', { class: 'row' }, list.map((t) => 
 // when a check finished (older entries only know when it started); a check paused by sleep
 // (laptop closed at 4 PM, opened at 8 PM) finishes, and emails, long after it started
 const done = (r) => r.finished || r.at;
-const place = (r) => r.only?.length ? `Re-check · ${r.only.join(', ')}` : r.where === 'cloud' ? 'GitHub cloud' : 'Computer';
+const place = (r) => r.to ? 'Computer' : r.only?.length ? `Re-check · ${r.only.join(', ')}` : r.where === 'cloud' ? 'GitHub cloud' : 'Computer';
 const LONG_MS = 15 * 60 * 1000;
 function lastCheck(s) {
   if (s.check.running && s.check.waiting) return 'A check starts within a minute.';
@@ -201,7 +201,7 @@ export const boardName = (b) => !b ? 'Can\'t be read yet' : BOARDS[b] || (b.incl
 const HELP = { active: 'Checked on every run. H-1B visas: how many the company filed for in the last 3 years, for any role.', attention: 'Couldn\'t be checked for 3 days in a row. Listed in every email until fixed.',
   excluded: 'You removed these. They aren\'t checked until you add them back.',
   defunct: 'Couldn\'t be fixed. They\'re still tried without telling you. If one starts working, it moves back to Active.' };
-const cv = { tab: 'active', search: '', show: 60, sort: { by: 'H-1B visas', dir: 'desc' } };   // biggest sponsors first, as the list comes
+const cv = { tab: 'active', search: '', show: 60, same: false, sort: { by: 'H-1B visas', dir: 'desc' } };   // biggest sponsors first, as the list comes
 
 export async function companies(main, ctx) {
   const data = await get('companies');
@@ -213,14 +213,24 @@ export async function companies(main, ctx) {
     if (message) toast(message, undo && 'Undo', undo && (async () => { try { await post('company_action', undo); await reload(); } catch (e) { oops(e); } }));
     await reload();
   };
+  const decide = async (i, ...action) => {        // a pair under "Possibly the same company": the list stays open, on the next pair
+    await act(...action);
+    const left = main.querySelectorAll('details.same .between');
+    (left[Math.min(i, left.length - 1)] || main).querySelector('button')?.focus({ preventScroll: true });
+  };
   async function editTags(c) {
     let picked = new Set(c.industries);
     const ok = await ask({ title: `Industries for ${c.name}`, yes: 'Save', body: h('div', { class: 'stack' }, data.industries.map((i) => {
       const box = h('input', { type: 'checkbox', checked: picked.has(i), onchange: (e) => e.target.checked ? picked.add(i) : picked.delete(i) });
       return h('label', { class: 'opt' }, box, i);
     })) });
-    if (ok) await act({ action: 'tags', name: c.name, industries: [...picked] }, 'Saved. Scores are being updated.');
+    if (!ok) return;
+    await act({ action: 'tags', name: c.name, industries: [...picked] }, 'Saved. Scores are being updated.');
+    [...main.querySelectorAll('button.edit')].find((b) => b.dataset.name === c.name)?.focus({ preventScroll: true });
   }
+  // the industry itself is the button to change it (not for companies that were set aside)
+  const industry = (c, where) => ['excluded', 'defunct'].includes(where) ? c.industries.join(', ')
+    : button(c.industries.join(', ') || 'Add industry', () => editTags(c), { class: 'edit', title: 'Change industry', 'data-name': c.name, 'aria-label': `Change industry for ${c.name}: ${c.industries.join(', ') || 'none yet'}` });
   function actions(c, where) {
     const b = (text, run, label) => button(text, run, { class: 'small', 'aria-label': `${label || text}: ${c.name}` });
     if (where === 'excluded') return [b('Add back', () => act({ action: 'include', name: c.name }, `${c.name} is checked again.`))];
@@ -231,7 +241,6 @@ export async function companies(main, ctx) {
       toast(!r.started ? 'A re-check is already running.' : ctx.state.check.running ? `A check is running. ${c.name.replace(/\.$/, '')} will be re-checked right after it.` : `Re-checking ${c.name.replace(/\.$/, '')}.`);
       ctx.refresh();
     }));
-    out.push(b('Edit industry', () => editTags(c), 'Edit industry'));
     if (c.merged) out.push(b('Undo merge', () => act({ action: 'unmerge', name: c.merged, other: c.name }, 'They\'re separate again.')));
     if (where === 'attention') out.push(b('Move to defunct', () => act({ action: 'defunct', name: c.name }, `${c.name} was moved to Defunct.`, { action: 'include', name: c.name })));
     else if (c.added) out.push(b('Remove', () => act({ action: 'remove', name: c.name }, `${c.name} was removed.`)));
@@ -249,10 +258,10 @@ export async function companies(main, ctx) {
     fill(list,
       tabs('Company lists', [['active', 'Active'], ['attention', 'Needs attention'], ['excluded', 'Excluded'], ['defunct', 'Defunct']].map(([id, t]) => [id, `${t} (${data.lists[id].length})`]), cv.tab, (t) => { cv.tab = t; cv.show = 60; draw(); }),
       h('p', { class: 'muted s14' }, HELP[cv.tab]),
-      h('div', { class: 'scroll' }, rows.length ? h('table', {},
+      h('div', { class: 'scroll' }, rows.length ? h('table', { class: 'firms' },
         sortHead(cols, cv.sort, draw),
-        h('tbody', {}, rows.slice(0, cv.show).map((c) => h('tr', {}, h('td', { class: 'firm' }, h('span', { class: 'b' }, outside(c.url, c.name))), h('td', { class: 'nowrap h1b' }, c.h1b === '' ? '—' : c.h1b.toLocaleString('en-US')), h('td', {}, c.industries.join(', ')), h('td', {}, boardName(c.board)),
-          h('td', { class: 'nowrap' }, dayOnly(c.last_new)), h('td', { class: 'note' }, c.note), h('td', { class: 'acts' }, h('div', { class: 'row' }, actions(c, cv.tab)))))))
+        h('tbody', {}, rows.slice(0, cv.show).map((c) => h('tr', {}, h('td', { class: 'firm' }, h('span', { class: 'b' }, outside(c.url, c.name))), h('td', { class: 'nowrap h1b', 'data-l': 'H-1B visas' }, c.h1b === '' ? '—' : c.h1b.toLocaleString('en-US')), h('td', {}, industry(c, cv.tab)), h('td', {}, boardName(c.board)),
+          h('td', { class: 'nowrap', 'data-l': 'Last new job' }, dayOnly(c.last_new)), h('td', { class: 'note' }, c.note), h('td', { class: 'acts' }, h('div', { class: 'row' }, actions(c, cv.tab)))))))
         : h('div', { class: 'empty' }, q ? 'No company matches that search.' : 'None.')),
       rows.length > cv.show && h('button', { onclick: () => { cv.show += 200; draw(); } }, `Show more (${rows.length - cv.show} left)`));
   }
@@ -285,10 +294,10 @@ export async function companies(main, ctx) {
       h('p', { class: 's14' }, `${data.need_reader.join(', ')}: Job Alert can't read the jobs page yet. Copy this prompt into Claude. It explains how to build the reader. Until then, the company is on your Check yourself page.`),
       h('div', { class: 'row' }, button('Copy prompt for Claude', async (b) => { await copy((await get('reader_prompt')).prompt); b.textContent = 'Copied. Paste it into Claude'; }),
         data.need_reader.map((n) => button(`Remove ${n}`, () => act({ action: 'remove', name: n }, `${n} was removed.`))))),
-    data.suggestions.length > 0 && h('details', { class: 'card' }, h('summary', { class: 'b' }, `Possibly the same company (${data.suggestions.length})`),
-      h('div', { class: 'stack g12' }, data.suggestions.map((s) => h('div', { class: 'row between' }, h('span', { class: 's14' }, `"${s.keep}" and "${s.other}" both use ${s.website}.`),
-        h('span', { class: 'row' }, button('Merge', () => act({ action: 'merge', name: s.keep, other: s.other }, 'Merged.', { action: 'unmerge', name: s.keep, other: s.other }), { class: 'small' }),
-          button('Keep separate', () => act({ action: 'separate', name: s.keep, other: s.other }), { class: 'small' })))),
+    data.suggestions.length > 0 && h('details', { class: 'card same', open: cv.same, ontoggle: (e) => { cv.same = e.target.open; } }, h('summary', { class: 'b' }, `Possibly the same company (${data.suggestions.length})`),
+      h('div', { class: 'stack g12' }, data.suggestions.map((s, i) => h('div', { class: 'row between' }, h('span', { class: 's14' }, `"${s.keep}" and "${s.other}" both use ${s.website}.`),
+        h('span', { class: 'row' }, button('Merge', () => decide(i, { action: 'merge', name: s.keep, other: s.other }, 'Merged.', { action: 'unmerge', name: s.keep, other: s.other }), { class: 'small' }),
+          button('Keep separate', () => decide(i, { action: 'separate', name: s.keep, other: s.other }), { class: 'small' })))),
         h('p', { class: 'muted s13' }, 'Merged companies show under one name. A merge can be undone.'))),
     h('div', { class: 'row' }, h('label', { class: 'label', for: 'cq' }, 'Search'), h('input', { id: 'cq', type: 'search', value: cv.search, placeholder: 'Company or industry', oninput: (e) => { cv.search = e.target.value; cv.show = 60; draw(); } })),
     list);
@@ -301,9 +310,11 @@ export function quietResult(q) {
     const board = q.moved?.[n] ? `${n} moved to a new job board. Job Alert now reads that one.` : q.needs_reader?.includes(n) ? `${n}: no readable job board found on its careers page.`
       : q.skipped?.includes(n) ? `${n} asked Job Alert to slow down, so it's tried again later.` : '';
     const jobs = q.status === undefined ? '' : q.status !== 'ok' ? 'Its jobs weren\'t read: no internet connection, or checks are paused.'
-      : q.failed?.[n] ? `Its jobs couldn't be read (${q.failed[n]}).`
+      : q.refused?.includes(n) ? `${n} wasn't read: ${siteOf(q.board)} says this computer sends too many requests. It's tried again at the next check.`
+      : q.failed?.[n] ? `${n} couldn't be read: ${whyText(q.failed_why?.[n])}. It's tried again at the next check.`
       : `${n} was re-checked: ${q.new ? plural(q.new, 'new match', 'new matches') : 'no new matches'}${q.emailed ? ', emailed' : ''}.`;
-    return [board, jobs].filter(Boolean).join(' ') || `${n} was re-checked. Nothing has changed.`;
+    const unread = q.refused?.includes(n) || q.failed?.[n];       // then nothing can be said about its board
+    return [(!unread || q.moved?.[n]) && board, jobs].filter(Boolean).join(' ') || `${n} was re-checked. Nothing has changed.`;
   }
   return `Last re-check (${when(q.at)}): ${plural(q.checked, 'company', 'companies')}, ${Object.keys(q.moved || {}).length} moved to a new board, ${q.needs_reader?.length || 0} with no readable board.`;
 }
@@ -348,15 +359,19 @@ const RESULT = { offline: 'No internet connection. Not counted against any compa
 const WHY = { asleep: () => 'the computer went to sleep', down: (site) => `${site} had a problem`, refused: (site) => `${site} turned Job Alert away`,
   gone: () => 'the jobs page wasn\'t found', slow: (site) => `${site} didn\'t answer in time`, connection: (site) => `the connection to ${site} dropped`,
   unexpected: (site) => `${site} didn\'t send a list of jobs` };
+const siteOf = (board) => board ? boardName(board) : 'the site';
+const whyText = (g) => g?.why ? (WHY[g.why] || WHY.unexpected)(siteOf(g.board)) : 'the reason wasn\'t saved';
 const FEW = 10, FIRST = 5;        // a reason with more than FEW companies shows the FIRST ones, then "Show all"
-/** The pop-up beside "N failed": every company that failed, under the reason. */
-function failedInfo(r) {
-  const groups = r.failed_why?.length ? r.failed_why : r.failed_names?.length ? [{ names: r.failed_names }] : [];
+/** The pop-up beside "N failed" or "N skipped": every company that wasn't read, under the reason. */
+function unreadInfo(r) {
+  const refused = r.skipped_why?.length ? r.skipped_why : r.skipped_names?.length ? [{ names: r.skipped_names }] : [];
+  const groups = [...(r.failed_why?.length ? r.failed_why : r.failed_names?.length ? [{ names: r.failed_names }] : []),
+    ...refused.map((g) => ({ ...g, text: `${siteOf(g.board)} said "too many requests"` }))];
   if (!groups.length) return null;
   const all = new Set();              // the reasons opened with "Show all"
-  return info(`Which companies failed and why: ${r.failed}`, (close, redraw) => h('div', { class: 'failed' },
+  return info(`Which companies weren't read and why: ${(r.failed || 0) + (r.skipped || 0)}`, (close, redraw) => h('div', { class: 'failed' },
     groups.map((g, i) => {
-      const why = g.why ? (WHY[g.why] || WHY.unexpected)(g.board ? boardName(g.board) : 'the site') : 'the reason wasn\'t saved';
+      const why = g.text || whyText(g);
       const names = [...g.names].sort((x, y) => x.localeCompare(y, 'en', { sensitivity: 'base' })), long = names.length > FEW;
       const more = long && h('button', { type: 'button', class: 'more', onclick: () => { if (!all.delete(i)) all.add(i); redraw(); } }, all.has(i) ? 'Show fewer' : `Show all ${names.length}`);
       return h('div', { class: 'reason' }, h('p', {}, h('span', { class: 'b' }, why.charAt(0).toUpperCase() + why.slice(1)), ` (${names.length})`),
@@ -367,16 +382,14 @@ function failedInfo(r) {
 const failedText = (r) => `${r.failed} failed${r.failed_why?.length ? ' after two tries' : ''}`;
 function result(r) {
   if (r.status !== 'ok') return RESULT[r.status] || r.status;
-  const bits = [];
+  const bits = [r.emailed ? 'Emailed' : r.new ? '' : 'Nothing new'];
   if (r.skipped) bits.push(`${r.skipped} skipped (too many requests; tried next time)`);
-  if (r.emailed) bits.push('Emailed');
   if (r.failed) bits.push(failedText(r));            // last: the ⓘ goes right after it
-  if (!bits.length || (!r.failed && !r.emailed && !r.new)) bits.push(bits.length ? 'Nothing new' : r.new ? 'OK' : 'OK. Nothing new');
-  return bits.join('. ');
+  return (r.skipped || r.failed || r.emailed ? bits : ['OK', ...bits]).filter(Boolean).join('. ');
 }
 /** The result with the ⓘ tied to its last word, so it never wraps to a line of its own. */
 function resultCell(r) {
-  const text = result(r), btn = r.status === 'ok' && r.failed && failedInfo(r);
+  const text = result(r), btn = r.status === 'ok' && (r.failed || r.skipped) && unreadInfo(r);
   if (!btn) return text;
   const cut = text.lastIndexOf(' ') + 1;
   return [text.slice(0, cut), h('span', { class: 'nowrap' }, text.slice(cut), btn)];
@@ -388,11 +401,14 @@ export async function activity(main, ctx) {
   const runs = h('div', { class: 'scroll' });
   const cols = [{ label: 'Finished', key: (r) => done(r), first: 'desc', descText: 'newest first', ascText: 'oldest first' },
     { label: 'Where', key: place },
-    { label: 'Companies checked', key: (r) => r.checked ?? 0, first: 'desc', descText: 'most first', ascText: 'fewest first' },
+    { label: 'Companies checked', key: (r) => r.to ? '' : r.checked ?? 0, first: 'desc', descText: 'most first', ascText: 'fewest first' },
     { label: 'New jobs', key: (r) => r.status === 'ok' ? r.new : '', first: 'desc', descText: 'most first', ascText: 'fewest first' },
-    { label: 'Result', key: (r) => result(r) }];
+    { label: 'Result', key: (r) => r.to ? `Updated to ${r.to}` : result(r) }];
+  const rows = [...data.runs, ...data.updates].sort((a, b) => done(b).localeCompare(done(a)));
+  const updated = (u) => h('tr', { class: 'updated' }, h('td', { class: 'nowrap' }, u.by && h('span', { class: 'muted' }, 'By '), when(u.at)), h('td', {}, 'Computer'),
+    h('td', { colspan: 3 }, h('span', { class: 'b' }, `Job Alert was updated to version ${u.to}`), ` (from ${u.from})`));
   const drawRuns = () => fill(runs, data.runs.length ? h('table', {}, sortHead(cols, av.sort, drawRuns),
-    h('tbody', {}, sortRows(data.runs, cols, av.sort).map((r) => h('tr', {}, h('td', { class: 'nowrap' }, when(done(r)), r.finished && new Date(r.finished) - new Date(r.at) > LONG_MS && h('div', { class: 'muted s13' }, `started ${when(r.at)}`)), h('td', { class: r.only?.length ? '' : 'nowrap' }, place(r)), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, resultCell(r))))))
+    h('tbody', {}, sortRows(rows, cols, av.sort).map((r) => r.to ? updated(r) : h('tr', {}, h('td', { class: 'nowrap' }, when(done(r)), r.finished && new Date(r.finished) - new Date(r.at) > LONG_MS && h('div', { class: 'muted s13' }, `started ${when(r.at)}`)), h('td', { class: r.only?.length ? '' : 'nowrap' }, place(r)), h('td', {}, String(r.checked ?? 0)), h('td', {}, r.status === 'ok' ? String(r.new) : '—'), h('td', {}, resultCell(r))))))
     : h('div', { class: 'empty' }, 'No checks yet.'));
   const card = (k, v, d) => h('section', { class: 'card' }, h('span', { class: 'muted s13' }, k), h('span', { class: 'big' }, v), h('span', { class: 's14' }, d));
   const usage = h('div', { class: 'stack' }, h('div', {}, button('Check this month\'s use', async () => {
@@ -406,7 +422,7 @@ export async function activity(main, ctx) {
       data.storage === 'github' && card('Last cloud check', cloud ? when(done(cloud)) : 'None yet', cloud ? `${plural(cloud.checked, 'company', 'companies')}, ${plural(cloud.new, 'new job')}${cloud.skipped ? `. ${cloud.skipped} skipped because they block cloud checks; this computer checks those` : ''}.` : 'Runs once a night if this computer hasn\'t checked for 12 hours.'),
       card('Next check', data.paused ? 'Paused' : s.check.running ? 'Running now' : cap(nextCheck({ ...s, last_laptop: data.last_laptop })), data.paused ? 'Resume in Settings.' : `${data.hours === 1 ? 'Every hour' : `Every ${data.hours} hours`} while this computer is on. Change it in Settings.`)),
     data.storage === 'github' && h('section', { class: 'card' }, h('h2', {}, 'GitHub\'s free cloud minutes'), h('p', { class: 's14' }, 'The cloud check and the emails use GitHub\'s free monthly minutes. Job Alert uses a small share. You\'re warned if less than 10% is left.'), usage),
-    h('h2', {}, 'Recent checks'),
+    h('h2', {}, 'Recent checks and updates'),
     runs,
     data.sync_failures && data.sync_failures.length > 0 && h('section', {}, h('h2', {}, 'Syncs that didn\'t finish'),
       h('p', { class: 'muted s14' }, 'Changes stay on this computer and are sent at the next sync.'),

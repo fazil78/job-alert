@@ -93,12 +93,12 @@ dl.facts { display: grid; grid-template-columns: minmax(110px, 160px) 1fr; gap: 
 .num-in { width: 90px }
 dialog { border: 0; border-radius: 16px; padding: 28px; max-width: 560px; width: calc(100% - 32px); box-shadow: 0 20px 60px #0004; color: inherit } dialog::backdrop { background: #1B1B1A88 } dialog form, dialog .stack { display: flex; flex-direction: column; gap: 14px }
 dialog h1 { font-size: 22px }
-#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-height: calc(100vh - 48px); width: max-content; max-width: 90vw }
+#toast { position: fixed; top: 100px; right: 80px; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-height: calc(100vh - 124px); width: max-content; max-width: min(480px, calc(100vw - 96px)) }
 #toast .toasts { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; max-width: 100% }
 #toast .toast { background: #1B1B1A; color: #fff; border-radius: 10px; padding: 10px 10px 10px 16px; display: flex; gap: 12px; align-items: center; font-size: 14px; flex: none } #toast .toast > span { flex: 1 } #toast .link { color: #BFD0FF }
 #toast .close { background: none; border: 0; color: #fff; font-size: 20px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; opacity: .8 } #toast .close:hover, #toast .close:focus-visible { opacity: 1; background: #ffffff22 }
 #toast .dismiss-all { flex: none; background: #fff; color: #1B1B1A; border: 1px solid #1B1B1A33; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; box-shadow: 0 1px 4px #0002 }
-@media (max-width: 760px) { header.top { padding: 12px 16px } main { padding: 20px 16px 40px } .settings { flex-direction: column } .settings > nav { display: none } h1 { font-size: 24px } .right { margin-left: 0 } }
+@media (max-width: 760px) { #toast { right: 16px; max-width: calc(100vw - 32px) } header.top { padding: 12px 16px } main { padding: 20px 16px 40px } .settings { flex-direction: column } .settings > nav { display: none } h1 { font-size: 24px } .right { margin-left: 0 } }
 
 /* a button whose action takes a moment shows a small spinner (lib.js button) */
 button.busy::after { content: ""; display: inline-block; width: 11px; height: 11px; margin-left: 8px; vertical-align: -1px;
@@ -108,8 +108,22 @@ button.busy::after { content: ""; display: inline-block; width: 11px; height: 11
 
 @media (max-width: 1100px) { td.company { min-width: 150px } }    /* small windows: the job table still fits */
 td.h1b { text-align: right; font-variant-numeric: tabular-nums }
-/* Companies: the action buttons sit on one line; Notes takes a reading width, not all the spare room */
-td.acts .row { flex-wrap: nowrap; gap: 6px } td.note { min-width: 150px; max-width: 220px } td.firm { min-width: 160px; max-width: 200px }
-@media (max-width: 1240px) { td.acts .row { flex-wrap: wrap } td.acts { width: 1% } }   /* narrow windows: buttons stack */
+/* Companies: never wider than the window. The action buttons sit on one line and wrap when there's no room; Notes takes a reading width, not all the spare room */
+table.firms { min-width: 0 } td.acts { min-width: 292px } td.acts .row { gap: 6px } td.note { min-width: 150px; max-width: 220px } td.firm { min-width: 160px; max-width: 200px }
+@media (max-width: 1190px) { td.acts { width: 1%; min-width: 216px } }   /* narrower windows: two buttons on a line, */
+@media (max-width: 1115px) { td.acts { min-width: 0 } }                  /* then one, */
+@media (max-width: 1010px) { .firms th, .firms td { padding-left: 8px; padding-right: 8px } td.note { min-width: 110px } td.firm { min-width: 130px } }
+@media (max-width: 900px) {                                              /* then each company's details under its name */
+  .firms, .firms thead, .firms tbody, .firms td { display: block } .firms tr { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 12px 16px }
+  .firms tbody tr { border-top: 1px solid #ECEBE7 } .firms th, .firms td { padding: 0; border: 0 } .firms td:empty { display: none }
+  .firms td.firm, .firms td.acts { flex: 1 0 100%; max-width: none; min-width: 0 } .firms td.acts { margin-top: 6px } .firms td.note { min-width: 0; max-width: none }
+  .firms td[data-l]::before { content: attr(data-l) ": "; color: #5A5A57 }
+}
+/* the industry is a button that looks like text: a dotted line, and a pencil when pointed at */
+button.edit { all: unset; cursor: pointer; white-space: normal; overflow-wrap: break-word; border-radius: 4px; text-decoration: underline dotted #8A8984; text-underline-offset: 4px }
+button.edit:hover, button.edit:focus-visible { color: #1F4FBF; text-decoration-color: #1F4FBF } button.edit:focus-visible { outline: 2px solid #1F4FBF; outline-offset: 2px }
+button.edit:hover::after, button.edit:focus-visible::after { content: "\270E" / ""; position: absolute; margin-left: 4px }
+/* Activity: a row for an app update */
+tr.updated td { background: #F4F7FE }
 /* Activity: the pop-up listing failed companies scrolls inside itself */
 .infopop .failed { max-height: 300px; overflow-y: auto } .failed .reason + .reason { border-top: 1px solid #ECEBE7; padding-top: 10px } .failed .reason { margin-bottom: 10px } .infopop .reason > p { margin-bottom: 4px }

@@ -2,13 +2,14 @@
 The one place the app makes web requests (NFR3 polite fetching).
 
 Every reader calls get() / get_text(), so timeouts, the user agent and retry rules are
-set here once. TIMEOUT and MAX_RETRY_WAIT are module settings that tools may adjust.
+set here once (how fast a site is asked after a 429: pace.py). TIMEOUT is a module setting tools may adjust.
 """
 import gzip
 import time
 
 import requests
 
+from . import pace
 from ..domain.errors import RateLimited
 
 USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
@@ -16,7 +17,6 @@ USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
 HEADERS = {"User-Agent": USER_AGENT}
 TIMEOUT = 30          # seconds per request
 RETRIES = 3           # extra attempts after a 429 (too many requests)
-MAX_RETRY_WAIT = 30   # never wait longer than this between attempts
 
 RequestError = requests.RequestException
 
@@ -26,16 +26,20 @@ __all__ = ["get", "get_text", "reachable", "failure_kind", "RequestError", "Rate
 
 
 def get(url, *, method="GET", headers=None, **kwargs):
-    """Make a request; on 429 wait (as the site asks, capped) and retry. Raises on HTTP errors."""
+    """Make a request; on 429 wait (as the site asks, capped), slow down and retry. Raises on HTTP errors."""
+    site = pace.of(url)
     for attempt in range(RETRIES + 1):
+        if not site.turn():
+            break
+        asked_at = time.monotonic()
         r = requests.request(method, url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT, **kwargs)
-        if r.status_code == 429 and attempt == RETRIES:
-            raise RateLimited(f"429 too many requests: {url}")
         if r.status_code != 429:
+            site.answered()
             r.raise_for_status()
             return r
-        asked = int(r.headers.get("Retry-After", 0) or 0)
-        time.sleep(min(asked or 5 * (attempt + 1), MAX_RETRY_WAIT))
+        wait = r.headers.get("Retry-After", "")
+        site.refused(asked_at, int(wait) if wait.isdigit() else 0)      # it may also be a date: the usual wait then
+    raise RateLimited(f"429 too many requests: {url}")
 
 
 def reachable(url, timeout=5):

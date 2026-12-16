@@ -22,6 +22,7 @@ const ctx = {
     if (s.paused) out.push(banner('', 'Job Alert is paused. No checks run and no emails are sent.', h('a', { href: '#/settings' }, 'Resume in Settings')));
     if (s.sync_problem) out.push(banner('', s.sync_problem, h('a', { href: '#/activity' }, 'Activity')));
     if (s.broken.length) out.push(banner('', `${plural(s.broken.length, 'company', 'companies')} couldn't be checked for 3 days.`, h('a', { href: '#/companies' }, 'See companies')));
+    if (s.unread.length) out.push(banner('', `${s.unread.length === 1 ? '1 company hasn\'t' : `${s.unread.length} companies haven't`} been read for 3 days, so new jobs there are missed. The job sites say this computer sends too many requests. If you use a VPN, turn it off, then press Check now in Activity.`, h('a', { href: '#/activity' }, 'Activity')));
     if (s.update.needed) out.push(banner('', 'Another of your computers has a newer Job Alert that changed how your data is saved. This computer won’t check for jobs until it’s updated.', h('a', { href: '#/settings' }, 'Update')));
     else if (s.update.behind) out.push(banner('info', `This computer is on Job Alert ${s.version}. Another of your computers is on ${s.update.behind}.`, h('a', { href: '#/settings' }, 'Update')));
     if (s.update.state === 'failed') out.push(banner('', s.update.message, h('a', { href: '#/settings' }, 'Settings')));

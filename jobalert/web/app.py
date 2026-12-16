@@ -114,7 +114,7 @@ class App:
                 "check": background.progress(self.install, "check"),
                 "rescore": background.progress(self.install, "rescore"),
                 "quiet": background.progress(self.install, "quiet"),
-                "broken": self._broken(), "due": self._due_count(),
+                "broken": self._broken(), "unread": self._unread(), "due": self._due_count(),
                 "update": {"available": update.available(self.install), **update.state(self.install),
                            "needed": self.store.too_new,
                            "behind": versions.behind(runs["history"], __version__, now_iso()[:10])}}
@@ -125,10 +125,17 @@ class App:
 
     def _broken(self):
         """Companies still checked that failed 3 days running (not ones moved to Check yourself)."""
+        return self._in_trouble(lambda h: h.broken)
+
+    def _unread(self):
+        """Companies whose site refused this computer ("too many requests") for 3 days."""
+        return self._in_trouble(lambda h: h.unread)
+
+    def _in_trouble(self, test):
         excluded = set(self.store.companies.get()["excluded"])
         checked = {c.name for c in companies._with_changes(self.store, self.services.catalog)}
         return sorted(n for n, d in self.store.companies.states().items()
-                      if n in checked and n not in excluded and CompanyHealth.from_dict(d).broken and not d.get("defunct"))
+                      if n in checked and n not in excluded and test(CompanyHealth.from_dict(d)) and not d.get("defunct"))
 
     def check_now(self):
         """The Check now button: a check before it's due."""
@@ -329,6 +336,8 @@ class App:
             elif h.broken:
                 note = ("A fix will arrive in an app update." if name not in added else
                         "Its jobs page may have moved. Re-check it, or remove it and add its new address.")
+            elif h.unread:
+                note = "Not read for 3 days: its site says this computer sends too many requests"
             elif source == "workday":
                 note = "Often blocks cloud checks: checked from this computer"
             elif name in quiet:
@@ -342,7 +351,7 @@ class App:
         checked = companies.companies_to_check(self.store, self.services.catalog)
         return {"lists": lists, "checked": len(checked), "quiet_due": len(quiet & {c.name for c in checked}),
                 "need_reader": [a["name"] for a in prefs["added"] if not a.get("source")],
-                "suggestions": companies.merge_suggestions(self.store, [r for r in rows_in.values() if r["status"] == "ready"])[:20],
+                "suggestions": companies.merge_suggestions(self.store, [r for r in rows_in.values() if r["status"] == "ready"]),
                 "industries": self.all_industries(), "quiet": background.progress(self.install, "quiet")}
 
     def all_industries(self):
@@ -443,7 +452,9 @@ class App:
         alerts = {a.get("at", "") for a in self.store.alerts.all() if not a.get("test")}
         rows = [{**r, "emailed": r["at"] in alerts and self.settings.app.storage == "github"}
                 for r in reversed(runs["history"][-60:])]
-        return {"runs": rows, "hours": self.settings.app.fetch_every_hours, "paused": self.settings.app.paused,
+        updates = [u for u in versions.updates_seen(runs["history"], self.install.info().get("updates", []))
+                   if not rows or u["at"] >= rows[-1]["at"]]
+        return {"runs": rows, "updates": updates, "hours": self.settings.app.fetch_every_hours, "paused": self.settings.app.paused,
                 "last_laptop": runs.get("last_laptop", ""), "storage": self.settings.app.storage,
                 "sync_failures": list(reversed(sync_record(self.install.data).get("recent", [])))}
 

@@ -9,6 +9,7 @@ import json
 import re
 
 from ..domain import CompanySource
+from ..domain.errors import RateLimited
 from . import http
 from .readers import read
 from .readers.detection import candidates
@@ -49,6 +50,8 @@ class BoardFinder:
                 try:
                     if read(source, detail, "", company.name):
                         return CompanySource(company.name, source, detail, company.industries, company.careers_url)
+                except RateLimited:        # not an answer either way: the caller tries again later
+                    raise
                 except Exception:
                     continue
         return None
