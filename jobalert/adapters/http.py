@@ -16,7 +16,6 @@ USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 HEADERS = {"User-Agent": USER_AGENT}
 TIMEOUT = 30          # seconds per request
-RETRIES = 3           # extra attempts after a 429 (too many requests)
 
 RequestError = requests.RequestException
 
@@ -26,15 +25,17 @@ __all__ = ["get", "get_text", "reachable", "failure_kind", "RequestError", "Rate
 
 
 def get(url, *, method="GET", headers=None, **kwargs):
-    """Make a request; on 429 wait (as the site asks, capped), slow down and retry. Raises on HTTP errors."""
+    """Make a request; on 429 wait, slow down and ask again, for as long as pace.py says. Raises on HTTP errors."""
     site = pace.of(url)
-    for attempt in range(RETRIES + 1):
-        if not site.turn():
-            break
+    while site.turn():
         asked_at = time.monotonic()
-        r = requests.request(method, url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT, **kwargs)
+        try:
+            r = requests.request(method, url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT, **kwargs)
+        except requests.RequestException:
+            site.lost(asked_at)
+            raise
         if r.status_code != 429:
-            site.answered()
+            site.answered(asked_at)
             r.raise_for_status()
             return r
         wait = r.headers.get("Retry-After", "")

@@ -22,12 +22,13 @@ from ..adapters.system import manager as schedule_manager
 from ..adapters.system.lock import single_run
 from ..app import background, companies, github_setup, setup_steps, switching, update
 from ..app.bootstrap import build
+from ..app.rescore import stored_job
 from ..app.restore import restore
 from ..app.scheduled import github_remote
 from ..app.status import FREE_MINUTES, check_status
 from ..app.sync import sync, sync_problem, sync_record
 from ..core.place_text import readable_places
-from ..core import health
+from ..core import filtering, health
 from ..core.filtering import FilterConfig
 from ..core.health import CompanyHealth
 from ..core.scoring.matching import contains
@@ -201,10 +202,56 @@ class App:
                 if f not in self._jobs or self._jobs[f][0] != changed:
                     data = json.loads(f.read_text(encoding="utf-8"))
                     self._jobs[f] = (changed, data["company"],
-                                     {j: r for j, r in data["jobs"].items() if r.get("matched")})
+                                     {j: r for j, r in data["jobs"].items() if r.get("matched")},
+                                     {j: r.get("url", "") for j, r in data["jobs"].items()})
             for f in set(self._jobs) - seen:
                 del self._jobs[f]
-            return [(c, j, r) for _, c, records in self._jobs.values() for j, r in records.items()]
+            return [(c, j, r) for _, c, records, _ in self._jobs.values() for j, r in records.items()]
+
+    def _emailed(self):
+        """Jobs named in an email of the last 30 days: {job key: (company, job id, what the email said)}.
+        They stay in the list whatever happens to them later; _why_not says why they'd be gone."""
+        if self.settings.app.storage != "github":
+            return {}
+        self._matches()                          # reads the files that changed
+        with self._lock:
+            ids = {(c, j): url for _, c, _, urls in self._jobs.values() for j, url in urls.items()}
+        by_url = {url: cj for cj, url in ids.items() if url}
+        out = {}
+        for a in sorted(self.store.alerts.all(), key=lambda a: a.get("at", "")):
+            for t in a.get("top", []):
+                company, _, jid = t.get("key", "").partition("/")         # before 0.2.10 they had no key
+                if (company, jid) not in ids:     # an email says "Microsoft", the job is stored under "Microsoft Corporation"
+                    company, jid = by_url.get(t.get("url"), (company, jid))
+                if jid:
+                    out[job_key(company, jid)] = (company, jid, {**t, "at": a.get("at", "")})
+        return out
+
+    def _listed(self, emailed=None):
+        """Every job the Jobs page can show: the matched ones, and emailed ones that no longer match. A detail the
+        saved job lost (the copy that decided it doesn't fit has no score) comes from the email."""
+        emailed = self._emailed() if emailed is None else emailed
+        out, seen = [], set()
+        for c, j, r in self._matches():
+            seen.add(job_key(c, j))
+            out.append((c, j, r))
+        for key, (c, j, t) in emailed.items():
+            if key not in seen:
+                out.append((c, j, {"first_seen": t["at"], "locations": [x for x in t.get("location", "").split("; ") if x],
+                                   **self.store.jobs.of_company(c).get(j, {})}))
+        return [(c, j, r if r.get("fit_label") or job_key(c, j) not in emailed else {
+            "title": e["title"], "url": e["url"], **r, "fit_label": e.get("fit", ""), "fit_reason": e.get("why", ""), "score": e.get("score", 0)})
+            for c, j, r in out for e in [emailed.get(job_key(c, j), (0, 0, {}))[2]]]
+
+    def _why_not(self, company, jid, r, filters, excluded):
+        """Why an emailed job wouldn't be in the list otherwise ("" if it would; closed has its own tag)."""
+        if company in excluded:
+            return "Emailed to you, but you've excluded this company"
+        result = filtering.check(stored_job(self.store, company, jid, r), filters)
+        if not result.keep or not r.get("matched"):
+            why = result.reasons[-1] if not result.keep else r.get("left_out") or r.get("hidden_reason")
+            return "Emailed to you, but doesn't fit your settings" + (f": {why}" if why else "")
+        return "Emailed to you, but scores low with your settings" if r.get("low_score") else ""
 
     def _tags(self, r):
         out = []
@@ -271,17 +318,27 @@ class App:
         names = companies.shown_names(self.store)
         excluded = set(self.store.companies.get()["excluded"])
         rows, first_read, zone = [], self._first_read(), self._zone()
-        for c, j, r in self._matches():
+        emailed, filters = self._emailed(), self.settings.filters
+        for c, j, r in self._listed(emailed):
             x = self._row(c, j, r, statuses, industries, names, first_read, zone)
-            if x["status"] != "New" or (c not in excluded and not r.get("closed")):
-                rows.append(x)
+            if x["key"] in emailed:
+                self._mark_emailed(x, c, j, r, filters, excluded)
+            elif x["status"] == "New" and (c in excluded or r.get("closed")):
+                continue
+            rows.append(x)
         rows.sort(key=lambda x: (-x["score"], x["title"]))
         today = datetime.now(zone).date().isoformat()
         return {"jobs": rows, "window": self.settings.app.window_days, "windows": WINDOWS, "statuses": STATUSES,
                 "today": today, "emails": self.settings.app.storage == "github"}
 
+    def _mark_emailed(self, row, company, jid, r, filters, excluded):
+        why = self._why_not(company, jid, r, filters, excluded)
+        row["low"] = False                       # emails name matches only, so that's where people look for it
+        if why:
+            row["tags"].insert(0, {"text": why})
+
     def _find(self, key):
-        for c, j, r in self._matches():
+        for c, j, r in self._listed():
             if job_key(c, j) == key:
                 return c, j, r
         raise Problem("That job isn't in your list any more.")
@@ -293,6 +350,8 @@ class App:
         text = self.store.descriptions.get(c, j)
         row = self._row(c, j, r, statuses, companies.industries_of(self.store, self.services.catalog),
                         companies.shown_names(self.store))
+        if key in self._emailed():
+            self._mark_emailed(row, c, j, r, s.filters, set(self.store.companies.get()["excluded"]))
         words = [w for w in s.scoring.fit_words + s.scoring.common_words if contains(f"{r.get('title', '')}\n{text}", w)]
         return {**row, "description": text, "words": words, "why": r.get("score_why", []), "posted": r.get("posted", ""),
                 "first_seen": r.get("first_seen", ""), "note": self.store.notes.get(key),
@@ -545,7 +604,7 @@ class App:
         w.writerow(["Title", "Company", "Locations", "Fit", "Score", "Status", "Status date", "Status history", "Note",
                     "First seen", "Closed", "Link"])
         statuses, notes = self.store.statuses.all(), self.store.notes.all()
-        for c, j, r in sorted(self._matches(), key=lambda m: m[2].get("first_seen", ""), reverse=True):
+        for c, j, r in sorted(self._listed(), key=lambda m: m[2].get("first_seen", ""), reverse=True):
             key = job_key(c, j)
             st = statuses.get(key, {})
             w.writerow([_safe(x) for x in (

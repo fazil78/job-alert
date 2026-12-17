@@ -140,7 +140,7 @@ export async function jobs(main, ctx) {
       list.length > view.show && h('button', { onclick: () => { view.show += 200; draw(); } }, `Show more (${list.length - view.show} left)`));
   }
   fill(main, ctx.banners(), h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, 'Jobs'), h('span', { class: 'muted s14' }, lastCheck(ctx.state), ' ', h('a', { href: '#/activity' }, 'Activity'), ' ', checkNow(ctx))),
-    controls, body, h('p', { class: 'muted s13' }, 'Jobs you\'ve marked Saved, Applied or later stay under their status, even after the posting closes.'));
+    controls, body, h('p', { class: 'muted s13' }, 'Jobs you\'ve marked Saved, Applied or later stay under their status, even after the posting closes.', data.emails && ' Jobs named in an email stay here for 30 days.'));
   drawControls();
   draw();
 }

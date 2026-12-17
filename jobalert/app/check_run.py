@@ -203,6 +203,9 @@ def _record_company(store, settings, fetched, at, statuses):
     for r in rec.records.values():
         if not r.get("matched"):
             r["judged"] = mark
+    for f in filtered:
+        if not f.keep:                           # if another computer lets it in and emails it, the Jobs page says why
+            rec.records[f.job.job_id]["left_out"] = f.reasons[-1]
     others = {jid: r for jid, r in rec.records.items() if jid not in rec.new}
     for s in scored:
         job, f = s.job, s.filtered
@@ -214,6 +217,7 @@ def _record_company(store, settings, fetched, at, statuses):
             tags=list(f.tags), rank_lower=f.rank_lower, filter_reasons=list(f.reasons),
             repost_hint=hint, shown_because_new_company=rec.first_fetch)
         rec.records[job.job_id].pop("judged", None)
+        rec.records[job.job_id].pop("left_out", None)
         if job.job_id in again:
             rec.records[job.job_id].update(                # an old posting let in by a new title or new settings
                 matched_at=at, matched_why="title" if job.job_id in retitled else "search")
@@ -269,6 +273,7 @@ def run_check(store, source, catalog, connectivity, where="laptop", now=None, li
     # run was a connection failure.
     outcomes, failures, new_scored, updated_health, placed = {}, {}, [], {}, 0
     t0 = time.time()
+    pace.patience(pace.SHORT_PATIENCE if only or where == "cloud" else pace.PATIENCE)
     refused = set() if where == "cloud" else None          # the cloud stops asking a platform that refuses it
 
     def fetch_all(batch, done_count=0, again=False):

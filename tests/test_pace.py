@@ -23,7 +23,8 @@ class PaceTest(unittest.TestCase):
     def setUp(self):
         pace.forget()
         self.addCleanup(pace.forget)
-        for name, value in (("PAUSE", .05), ("MAX_PAUSE", .05), ("FIRST_GAP", .004), ("MAX_GAP", .016)):
+        for name, value in (("PAUSE", .05), ("MAX_PAUSE", .2), ("FIRST_GAP", .004), ("MAX_GAP", .016), ("LOOK", .005),
+                            ("_patience", .5), ("SECOND_CHANCE", .5)):
             p = mock.patch.object(pace, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -64,14 +65,39 @@ class PaceTest(unittest.TestCase):
         self.assertEqual(self.ask_all(lambda *a, **kw: Answer(200), 100, host="c{}.greenhouse.io")[0], 100)
         self.assertLess(time.monotonic() - started, .5)
 
-    def test_it_stops_after_a_while_and_speeds_up_again(self):
+    def test_a_site_that_refuses_for_a_while_is_waited_for(self):
+        """The whole platform refuses, then answers again: no company is skipped (before 0.2.25 the app gave up
+        after 8 refusals, which several requests at once reached within seconds)."""
+        until = time.monotonic() + .3
+        answered, requests_made = self.ask_all(lambda *a, **kw: Answer(429 if time.monotonic() < until else 200), 60)
+        self.assertEqual(answered, 60)
+        self.assertLess(requests_made, 60 + 12)                # it's asked now and then, by one request at a time
+
+    def test_one_companys_site_that_refuses_from_the_start_is_not_waited_for_long(self):
+        started = time.monotonic()
+        with mock.patch.object(pace, "SHORT_PATIENCE", .05):
+            self.assertEqual(self.ask_all(lambda *a, **kw: Answer(429), 1)[0], 0)
+        self.assertLess(time.monotonic() - started, .3)
+
+    def test_a_dropped_connection_while_waiting_does_not_hold_up_the_rest(self):
+        answers = iter([429, None, 200, 200, 200])
+
+        def site(*a, **kw):
+            code = next(answers)
+            if code is None:
+                raise http.requests.ConnectionError("dropped")
+            return Answer(code)
+        with mock.patch.object(http.requests, "request", side_effect=site):
+            with self.assertRaises(http.requests.ConnectionError):
+                http.get("https://a.example.com/")
+            self.assertEqual(http.get("https://b.example.com/").status_code, 200)
+
+    def test_it_stops_after_a_while_however_it_answers(self):
         p = pace.of("https://a.wd1.myworkdayjobs.com/x")
-        p.refused(time.monotonic(), 0)
-        with mock.patch.object(pace, "SPEED_UP_AFTER", 2):
-            p.answered()
-            p.answered()
-        self.assertEqual((p.gap, p.stop_at), (0.0, None))
-        p.refused(time.monotonic(), 0)
+        now = time.monotonic()
+        p.refused(now, 0)
+        p.answered(time.monotonic())
+        self.assertTrue(p.turn())
         p.stop_at = time.monotonic() - 1
         self.assertFalse(p.turn())
 

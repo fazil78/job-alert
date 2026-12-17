@@ -8,7 +8,6 @@ import socket
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from ..adapters import http
 from ..adapters.git_remote import GitRemote
 from ..domain.timeutil import now_iso, parse_iso
 from . import check_run as check_run_module
@@ -61,7 +60,6 @@ def scheduled_run(services, where="laptop", remote=None, progress=None, limit=No
         due, why = cloud_due(settings, store.runs.get().get("last_cloud", ""), now or now_iso())
         if not due and not force:
             return ScheduledResult(False, why)
-        http.RETRIES = 1                    # Workday may block the cloud: retry once, then skip
         check_run_module.WORKERS = 4        # pace requests from GitHub's servers
     if remote is not None:
         me = "cloud" if where == "cloud" else f"laptop:{socket.gethostname()}"

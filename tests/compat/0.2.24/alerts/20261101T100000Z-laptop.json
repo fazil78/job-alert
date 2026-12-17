@@ -1,0 +1,58 @@
+{
+ "at": "2026-11-01T10:00:00Z",
+ "broken": [],
+ "email_days": 7,
+ "id": "20261101T100000Z-laptop",
+ "jobs": [
+  "Beta/7",
+  "Acme/1",
+  "Acme/2"
+ ],
+ "low_jobs": [],
+ "low_score_count": 0,
+ "new_count": 3,
+ "older_count": 0,
+ "skipped_in_cloud": [],
+ "top": [
+  {
+   "company": "Beta",
+   "fit": "Strong fit",
+   "found": "1 Nov",
+   "key": "Beta/7",
+   "location": "Austin, TX, US",
+   "new_company": true,
+   "posted": "30 Oct",
+   "score": 12.0,
+   "title": "Product Designer, Payments",
+   "url": "https://beta.example/7",
+   "why": "Matches B2B, payments · Finance & fintech (your #1 industry)"
+  },
+  {
+   "company": "Acme",
+   "fit": "Strong fit",
+   "found": "1 Nov",
+   "key": "Acme/1",
+   "location": "Austin, TX, US",
+   "new_company": true,
+   "posted": "31 Oct",
+   "score": 10.0,
+   "title": "Product Designer",
+   "url": "https://acme.example/1",
+   "why": "Matches B2B, payments · Finance & fintech (your #1 industry)"
+  },
+  {
+   "company": "Acme",
+   "fit": "Strong fit",
+   "found": "1 Nov",
+   "key": "Acme/2",
+   "location": "Austin, TX, US",
+   "new_company": true,
+   "posted": "30 Oct",
+   "score": 10.0,
+   "title": "Senior Product Designer",
+   "url": "https://acme.example/2",
+   "why": "Matches B2B, payments · Finance & fintech (your #1 industry)"
+  }
+ ],
+ "where": "laptop"
+}
