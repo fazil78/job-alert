@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from ..domain.timeutil import now_iso, parse_iso
-from .sync import sync
+from .sync import one_at_a_time, sync
 
 SLACK_MINUTES = 10
 MAX_ATTEMPTS = 3
@@ -47,12 +47,13 @@ def claim_run(remote, store, me, interval_hours, now=None, laptop_window_hours=N
                       and store.runs.get().get("last_cloud", "") >= last["at"])
         if _recent(last["at"], now, interval_hours) and not cloud_done:
             return Claim(False, f"{last['by'] or 'another runner'} ran at {last['at']}")
-        store.claim.set(now, me)
-        remote.commit_all(f"Run claimed by {me} ({now})", paths=["run_claim.json"])
-        pushed = remote.push()
-        if pushed.status == "ok":
-            return Claim(True, "claimed")
-        remote.undo_last_commit()                    # lost the race: take theirs in and look again
+        with one_at_a_time(remote):
+            store.claim.set(now, me)
+            remote.commit_all(f"Run claimed by {me} ({now})", paths=["run_claim.json"])
+            pushed = remote.push()
+            if pushed.status == "ok":
+                return Claim(True, "claimed")
+            remote.undo_last_commit()                # lost the race: take theirs in and look again
         if pushed.status == "failed":
             return Claim(False, f"couldn't reach the repo: {pushed.detail}")
     return Claim(False, "the repo kept changing; trying next time")

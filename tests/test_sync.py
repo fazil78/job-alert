@@ -124,6 +124,43 @@ class TwoComputersTest(TwoComputers):
         self.assertEqual(merges, "")
 
 
+class SyncDuringACheckTest(TwoComputers):
+    """The page syncs while a check runs (a check can take hours on a computer that sleeps)."""
+
+    def test_jobs_already_emailed_arrive_and_are_not_emailed_twice(self):
+        from jobalert.app.alerts import record_alert
+        from test_check_run import FakeCatalog, FakeConnectivity, FakeSource, job, run_check
+        (ra, sa), (rb, sb) = self.a, self.b
+        for remote, store in (self.a, self.b):
+            store.settings.save(store.settings.get().changed("filters", titles=["product designer"])
+                                .changed("app", email_posted_days=0).changed("scoring", low_score_threshold=0), at=T1)
+        catalog, online = FakeCatalog("acme", "beta"), FakeConnectivity(True)
+        run_check(sa, FakeSource({"acme": [job("acme", 1)], "beta": []}), catalog, online, now=T1)
+        self.sync_both()
+        site = {"acme": [job("acme", 1), job("acme", 2)], "beta": [job("beta", 7)]}
+        outer = self
+
+        class SlowSource(FakeSource):
+            """While Acme is being read here, the other runner checks, emails and pushes, and the page syncs."""
+            def fetch(self, company, titles, seen_urls=frozenset()):
+                jobs = super().fetch(company, titles, seen_urls)
+                if company.name == "acme":
+                    theirs = run_check(sb, FakeSource(site), catalog, online, where="cloud", now=T2)
+                    outer.assertEqual(len(record_alert(sb, theirs)["jobs"]), 2)
+                    outer.assertEqual(sync(rb).status, "ok")
+                    outer.assertEqual(sync(ra).status, "ok")
+                    outer.assertIn("2", sa.jobs.of_company("acme"))          # in the app now, not when the check ends
+                    jobs = [j for j in jobs if j.job_id == "1"]               # this computer's list was read before 2 was posted
+                return jobs
+        report = run_check(sa, SlowSource(site), catalog, online, now=T3)
+        self.assertEqual(report.failed, {})
+        self.assertTrue(sa.jobs.of_company("acme")["2"]["matched"])           # saving this check's list didn't undo it
+        self.assertIsNone(record_alert(sa, report))                           # both were in the other runner's email
+        self.sync_both()
+        self.assertEqual(sorted(sa.jobs.of_company("acme")), ["1", "2"])
+        self.assertEqual(sa.jobs.of_company("beta"), sb.jobs.of_company("beta"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

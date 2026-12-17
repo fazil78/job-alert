@@ -5,9 +5,11 @@ repo has changes from elsewhere (another computer, the cloud run), both copies a
 file by file with core.sync's rules (the later change wins) instead of git's own merge, so
 there are never conflict markers and history stays a straight line.
 """
+import fcntl
 import json
 import random
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -98,10 +100,23 @@ def _drop_emailed(contents, ours, theirs):
                 contents[p] = None if kept is None else to_json(kept).encode("utf-8")
 
 
+@contextmanager
+def one_at_a_time(remote):
+    """One sync at a time on this computer: the page may sync while a check is running (and syncing)."""
+    git = Path(remote.folder) / ".git"
+    if not git.is_dir():
+        yield
+        return
+    with open(git / "jobalert-sync.lock", "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
 def sync(remote, message=None, paths=DATA_PATHS):
     """Commit local changes to the data files, take in the repo's, push. Safe to call any time.
     Every result is noted in this computer's sync record (see sync_record)."""
-    return _note(remote, _sync(remote, message, paths))
+    with one_at_a_time(remote):
+        return _note(remote, _sync(remote, message, paths))
 
 
 def _sync(remote, message, paths):

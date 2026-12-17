@@ -14,11 +14,12 @@ class RunsRepo:
 
     def record(self, where, summary, at=None, keep=KEEP):
         """where: 'laptop' or 'cloud'; summary: small dict of counts. Keeps the last `keep` runs."""
-        runs = self.get()
-        at = at or now_iso()
-        # a paused or offline run didn't check anything, so the other runner mustn't think it did;
-        # a Re-check of one company isn't the scheduled check either, so it doesn't move the next one
-        if summary.get("status", "ok") == "ok" and not summary.get("only"):
-            runs[f"last_{where}"] = at
-        runs["history"] = (runs["history"] + [{"at": at, "where": where, **summary}])[-keep:]
-        self._files.write(FILE, runs)
+        with self._files.lock():
+            runs = self.get()
+            at = at or now_iso()
+            # a paused or offline run didn't check anything, so the other runner mustn't think it did;
+            # a Re-check of one company isn't the scheduled check either, so it doesn't move the next one
+            if summary.get("status", "ok") == "ok" and not summary.get("only"):
+                runs[f"last_{where}"] = at
+            runs["history"] = (runs["history"] + [{"at": at, "where": where, **summary}])[-keep:]
+            self._files.write(FILE, runs)

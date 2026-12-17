@@ -218,6 +218,32 @@ class CompaniesTest(Base):
         background.report(self.install, "quiet", 0, 1)
         self.assertTrue(background.progress(self.install, "quiet")["running"])
 
+    def test_the_page_can_sync_while_a_check_runs(self):
+        from jobalert.adapters.system.lock import single_run
+        from jobalert.app.sync import SyncResult
+        self.store.settings.save(self.store.settings.get().changed("app", storage="github", github_repo="me/data"))
+        with mock.patch("jobalert.web.app.sync", return_value=SyncResult("ok")) as synced, mock.patch.object(App, "_remote"), \
+                single_run(self.install.base / "check.lock"):
+            self.assertRaises(Problem, self.app.sync)                  # something else holds it (a restore, a switch)
+            background.report(self.install, "check", 10, 515)
+            self.assertEqual(self.app.sync(), {"ok": True})
+            self.assertEqual(synced.call_count, 1)
+
+    def test_new_means_posted_or_found(self):
+        old, day = "2026-12-01T10:00:00Z", "2026-12-16T19:31:32Z"
+        self.add(jid="0", first_seen=old)                                                # Acme was read before
+        self.add(jid="1", first_seen=day, posted="2026-12-09")                           # Robinhood's case: shown to everyone late
+        self.add(jid="2", first_seen=old, posted="Posted Today", matched_at=day, matched_why="title")      # Visa's: renamed
+        self.add(jid="3", first_seen=old, posted="2026-11-20", matched_at=day, matched_why="search")       # a new search: by posted date
+        self.add(jid="4", first_seen=day, posted="2026-12-15")
+        self.add("Beta", "5", first_seen=day, posted="2026-10-01")                       # Beta was just added: by posted date
+        r = {j["key"]: j for j in self.app.jobs()["jobs"]}
+        self.assertEqual([r[k]["age"] for k in ("acme:1", "acme:2", "acme:3", "acme:4", "beta:5")],
+                         ["2026-12-16", "2026-12-16", "2026-11-20", "2026-12-16", "2026-10-01"])
+        self.assertEqual([r[k]["found_late"] for k in ("acme:1", "acme:2", "acme:3", "acme:4", "beta:5")],
+                         [True, False, False, False, False])
+        self.assertEqual((r["acme:2"]["posted_day"], r["acme:2"]["found"], r["acme:2"]["first_seen"]), ("2026-12-16", day, old))
+
     def test_possibly_the_same_lists_every_pair_and_counts_down(self):
         pairs = self.app.companies()["suggestions"]
         self.assertGreater(len(pairs), 20)           # it used to stop at 20, so the count never moved

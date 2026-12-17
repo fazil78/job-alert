@@ -111,6 +111,8 @@ def record_alert(store, report):
     except (ZoneInfoNotFoundError, ValueError):
         zone = timezone.utc
     alert = alert_from_report(report, app.email_posted_days, zone)
+    if alert:              # a sync during the check may have brought in another runner's alert about the same jobs
+        alert = drop_emailed(alert, emailed(store.alerts.all()))
     if alert:
         store.alerts.save(alert)
     store.alerts.prune(now=report.started)

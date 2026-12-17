@@ -17,6 +17,7 @@ from .. import __version__
 from ..adapters import pace
 from ..adapters.http import failure_kind
 from ..core import filtering, health, lifecycle, scoring
+from ..core.sync import merge_job_record
 from ..core.health import FAILED, OK, SKIPPED, CompanyHealth
 from ..domain.configs import to_dict
 from ..domain import Job
@@ -109,6 +110,7 @@ class _Fetched:
     error: str = ""
     kind: str = ""              # why it failed: see http.failure_kind, or "asleep"
     reconciliation: object = None
+    read: dict = None           # the company's stored jobs when it was fetched
     pages: dict = field(default_factory=dict)           # job id -> {locations, posted} for a job stored without them
     candidates: list = field(default_factory=list)      # new jobs whose title matched, with descriptions
 
@@ -172,7 +174,7 @@ def _fetch_company(company, titles, store, source, filter_config, at, refused=No
                 page = _about(company, job, source)
                 found = {k: found[k] or page.get(k) for k in found}
             pages[jid] = found
-    return _Fetched(company, OK, reconciliation=rec, candidates=candidates, pages=pages)
+    return _Fetched(company, OK, reconciliation=rec, read=stored, candidates=candidates, pages=pages)
 
 
 def _about(company, job, source):
@@ -217,7 +219,7 @@ def _record_company(store, settings, fetched, at, statuses):
                 matched_at=at, matched_why="title" if job.job_id in retitled else "search")
         if job.description:
             store.descriptions.save(company.name, job.job_id, job.description)
-    store.jobs.save(company.name, rec.records)
+    store.jobs.save(company.name, rec.records, read=fetched.read, combine=merge_job_record)   # a sync may have run since
     return scored
 
 

@@ -10,7 +10,7 @@ let from = '';
 let leaving = null, header, main, timer, github = null, loadedAt = 0, current = '', stopped = false, drawing = 0;
 
 const ctx = {
-  state: null, typing: false,
+  state: null, typing: false, behind: false,
   title: (t) => { document.title = `${t} · Job Alert`; },
   leave: (run) => { leaving = run; },
   stop: () => { stopped = true; clearTimeout(timer); },
@@ -28,6 +28,7 @@ const ctx = {
     if (s.update.state === 'failed') out.push(banner('', s.update.message, h('a', { href: '#/settings' }, 'Settings')));
     else if (s.update.available && !s.update.needed && !s.update.behind) out.push(banner('info', 'A new version of Job Alert is available.', h('a', { href: '#/settings' }, 'Update')));
     fill(box, out);
+    if (ctx.behind) box.append(banner('', 'GitHub couldn\'t be reached, so jobs from your latest emails may be missing here. Press Sync when you\'re online.'));
     if (s.storage === 'github') (github ||= get('github_status')).then((g) => { for (const m of g.messages) box.prepend(banner('', m, h('a', { href: /token/i.test(m) ? '#/replace-token' : '#/activity' }, /token/i.test(m) ? 'Renew token' : 'Activity'))); }).catch(() => { github = null; });
     return box;
   },
@@ -40,7 +41,7 @@ function drawHeader() {
   fill(header, h('span', { class: 'brand' }, 'Job Alert'),
     !inSetup && h('nav', { 'aria-label': 'Main' }, NAV.map(([id, t]) => h('a', { href: `#/${id}`, 'aria-current': id === name ? 'page' : undefined }, t, id === 'yourself' && s.due > 0 && h('span', { class: 'count', title: `${s.due} due` }, String(s.due), h('span', { class: 'hidden' }, ' due'))))),
     h('div', { class: 'right' }, !inSetup && h('span', { class: 'muted s13' }, status), session.changed && h('button', { class: 'primary', onclick: () => location.reload() }, 'Job Alert was updated: reload'),
-      !inSetup && s.storage === 'github' && button('Sync', async (b) => { b.textContent = 'Syncing…'; try { await post('sync'); toast('Synced.'); } finally { b.textContent = 'Sync'; } await ctx.refresh(); })));
+      !inSetup && s.storage === 'github' && button('Sync', async (b) => { b.textContent = 'Syncing…'; try { await post('sync'); ctx.behind = false; toast('Synced.'); } finally { b.textContent = 'Sync'; } await ctx.refresh(); })));
 }
 
 // while something is running, look again every few seconds
@@ -116,7 +117,15 @@ async function moved() {
 async function back() {
   if (document.hidden || stopped || Date.now() - loadedAt < 20000) return;
   loadedAt = Date.now();
-  try { await startSession(); await ctx.refreshState(); await quietly(); } catch (e) { /* tried again next time */ }
+  try { await startSession(); await ctx.refreshState(); await quietly(); await bringIn(); } catch (e) { /* tried again next time */ }
+}
+
+// what GitHub has and this computer doesn't: jobs its own check found and emailed, changes from other computers
+async function bringIn() {
+  const s = ctx.state;
+  if (!s.setup.done || s.storage !== 'github' || Date.now() - new Date(s.synced || 0) < 3e5) return;
+  try { await post('sync'); ctx.behind = false; await ctx.refreshState(); } catch (e) { ctx.behind = /reached/.test(e.message); }
+  await quietly();
 }
 
 async function start() {
@@ -130,9 +139,7 @@ async function start() {
   from = location.hash;
   watch();
   await draw(true);
-  const s = ctx.state;           // bring in changes from other computers when the app opens
-  if (s.setup.done && s.storage === 'github' && !s.check.running && Date.now() - new Date(s.synced || 0) > 3e5) {
-    try { await post('sync'); await ctx.refreshState(); await quietly(); } catch (e) { /* offline or a check is running: the schedule syncs */ }
-  }
+  await bringIn();
+  setInterval(() => { if (!document.hidden) back(); }, 120000);      // a page left open shows what checks found meanwhile
 }
 start();

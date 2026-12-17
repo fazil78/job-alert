@@ -47,11 +47,19 @@ class JobsRepo:
         """{job_id: record} for one company ({} if none stored)."""
         return self._files.read(self._rel(company), {"jobs": {}})["jobs"]
 
-    def save(self, company, records):
-        """Replace one company's stored jobs (see _stamped for what a newer version keeps)."""
-        stored = self.of_company(company)
-        self._files.write(self._rel(company), {"company": company, "jobs": {
-            jid: _stamped(stored.get(jid), rec) for jid, rec in records.items()}})
+    def save(self, company, records, read=None, combine=None):
+        """Replace one company's stored jobs (see _stamped for what a newer version keeps).
+        read: the records `records` was worked out from. Jobs a sync changed or brought in since then
+        are kept: combine(mine, synced) gives the record for a job in both."""
+        with self._files.lock():
+            stored = self.of_company(company)
+            if read is not None:
+                records = dict(records)
+                for jid, rec in stored.items():
+                    if rec != read.get(jid):
+                        records[jid] = combine(records[jid], rec) if jid in records else rec
+            self._files.write(self._rel(company), {"company": company, "jobs": {
+                jid: _stamped(stored.get(jid), rec) for jid, rec in records.items()}})
 
     def update(self, company, changes):
         """Merge fields into stored jobs: changes = {job_id: {field: value}}; unknown ids are ignored."""

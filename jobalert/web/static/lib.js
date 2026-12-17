@@ -63,6 +63,7 @@ export const day = (d) => {
 };
 export const dateOf = (text) => new Date(text.length === 10 ? `${text}T12:00:00` : text);
 export const shortDay = (text) => text ? day(dateOf(text)) : '—';
+export const fullDay = (text) => text ? dateOf(text).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 export function when(text) {
   if (!text) return '—';
   const d = dateOf(text), today = new Date(), yesterday = new Date(Date.now() - 864e5);

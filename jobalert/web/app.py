@@ -41,6 +41,7 @@ from ..settings import Settings
 HOURS = (1, 2, 4, 8)
 WINDOWS = (1, 3, 7, 14, 30, 0)          # days; 0 = any time
 EMAIL_DAYS = WINDOWS
+LATE_DAYS = 2            # found this many days after its posted date: the Jobs page says so
 SHARED_SETTINGS = ("fetch_every_hours", "window_days", "email_posted_days", "description_keep_days", "check_yourself_due_days",
                    "sponsored_any_role")
 WHY_NOT = {"site refuses scripts": "This site blocks automated access.",
@@ -174,11 +175,14 @@ class App:
     def sync(self):
         if self.settings.app.storage != "github":
             raise Problem("Your jobs are kept on this computer only, so there is nothing to sync.")
-        lock = self._exclusive("A check is running. It syncs by itself when it's done.")
-        try:
-            r = sync(self._remote())
-        finally:
-            lock.__exit__(None, None, None)
+        if background.progress(self.install, "check").get("running"):
+            r = sync(self._remote())        # safe beside a check, which can take hours on a computer that sleeps:
+        else:                               # jobs GitHub has already emailed shouldn't wait for it
+            lock = self._exclusive("Job Alert is busy. Try again in a minute.")
+            try:
+                r = sync(self._remote())
+            finally:
+                lock.__exit__(None, None, None)
         self._services = None
         if r.status == "offline":
             raise Problem("GitHub couldn't be reached. Your changes are saved here and will sync later.")
@@ -222,16 +226,23 @@ class App:
 
     def _dates(self, company, r, first_read, zone):
         """Posted and Found for one job, and what Job Alert knows about why they differ."""
-        found = r.get("first_seen", "")
+        first = r.get("first_seen", "")
+        found = r.get("matched_at") or first            # an old posting let in by its new title, or a new search
         fday = local_day(found, zone)
-        pday, over = posted_day(r.get("posted"), fday)
+        pday, over = posted_day(r.get("posted"), fday)  # "Posted Today" was read when it matched, not when first seen
         why = []
-        if found and first_read(company) == found:
+        if first and first_read(company) == first:
             why.append({"kind": "new_company"})
         if r.get("matched_at"):
             why.append({"kind": r.get("matched_why") or "search", "at": r["matched_at"]})
-        return {"found": found, "posted_day": pday.isoformat() if pday else "", "posted_over_month": over,
-                "age": (pday or fday).isoformat() if (pday or fday) else "", "found_why": why}
+        # The day it counts from in "New in the last ...": posted or found, whichever is later (some companies show
+        # a job days after the date they put on it). Jobs let in all at once (a company read for the first time, a
+        # changed search) go by their posted date, or they'd flood the list.
+        bulk = any(x["kind"] in ("new_company", "search") for x in why) and not any(x["kind"] == "title" for x in why)
+        day = (pday or local_day(first, zone)) if bulk else max(x for x in (pday, fday) if x) if pday or fday else None
+        return {"found": found, "first_seen": first, "posted_day": pday.isoformat() if pday else "", "posted_over_month": over,
+                "found_day": fday.isoformat() if fday else "", "age": day.isoformat() if day else "",
+                "found_late": bool(pday and fday and not bulk and (fday - pday).days >= LATE_DAYS), "found_why": why}
 
     def _first_read(self):
         """company -> when Job Alert first read its site (its earliest stored job), remembered per call."""
